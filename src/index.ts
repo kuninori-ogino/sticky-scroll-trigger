@@ -2090,10 +2090,9 @@ export default class StickyScrollTrigger {
   }
 
   // Each cover wrapper's natural top and how far its containing block lets it carry what it holds
-  // (its content box's bottom less the wrapper's margin box), read with no wrapper stuck. That
-  // block is past a display: contents parent, which has no box, and past an inline one, whose
-  // block children lay out in the nearest block container. Only a wrapper holding one of targets
-  // gets a carry, so the others aren't read.
+  // (its content box's bottom less the wrapper's margin box), read with no wrapper stuck. A
+  // display: contents or inline parent isn't supported (see the README). Only a wrapper holding
+  // one of targets gets a carry, so the others aren't read.
   #measureCoverCarries(
     active: readonly Layer[],
     targets: readonly HTMLElement[],
@@ -2105,11 +2104,7 @@ export default class StickyScrollTrigger {
 
       if (!wrapper || !targets.some((target) => wrapper.contains(target))) return;
 
-      let parent = wrapper.parentElement;
-
-      while (parent && ['contents', 'inline'].includes(getComputedStyle(parent).display)) {
-        parent = parent.parentElement;
-      }
+      const parent = wrapper.parentElement;
 
       if (!parent || parent.getClientRects().length === 0) return;
 

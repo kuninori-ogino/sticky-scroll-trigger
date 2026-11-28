@@ -3213,15 +3213,13 @@ test('a native same-page anchor lands exactly on target, from any starting scrol
 // 2500 for an element arriving at 0); now one from anywhere lands where a jump from the top does
 // unwritten. A Scene layer after the cover's parent once took the carry back off as its dwell was
 // consumed, so a jump from past it landed late by the room. The room ends at the parent's content
-// box less the wrapper's bottom margin, or at the next box up past a display: contents or inline
-// parent, and a wrapper inside another carries less what the outer one has.
+// box less the wrapper's bottom margin, and a wrapper inside another carries less what the outer
+// one has.
 for (const [label, query] of [
   ['cover only', ''],
   ['Scene layer before', 'scene=before'],
   ['Scene layer after', 'scene=after'],
   ['padded parent', 'shape=padded'],
-  ['parent with no box', 'shape=contents'],
-  ['inline parent', 'shape=inline'],
   ['row of covers', 'shape=row'],
   ['default start', 'start=default'],
   ['stuck from the top', 'shape=early'],
