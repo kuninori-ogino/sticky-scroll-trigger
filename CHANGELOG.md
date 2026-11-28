@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 - Same-page links to an element a `createOverlapScroll` cover pins with its `trigger` (`trigger` or one before it in their parent) now land where they do from the top of the page when followed from below the cover's start too. They landed late by how far the cover had carried the element, 1720px instead of 0 from 2500, say. An instance with covers alone now writes `scroll-margin-top` on those elements and, while the cover pins them, restyles what it pins on every frame, at about 1 to 2ms for every 1,000 elements on a desktop (see [Same-page links](README.md#same-page-links)). Where the browser runs scroll-driven animations, that per-frame part is a CSS animation on the cover's wrapper, and a page `animation` rule reaching the wrapper competes with it (see [Constraints and caveats](README.md#constraints-and-caveats)). `scrollMarginTargets: null` turns all of this off.
+- Documented that a reduced-motion reset with `!important` on every element throws off same-page links followed from partway down the page on Chromium and Safari if it sets `animation: none`, an `animation-duration` of `0s`, or a short duration with a negative `animation-delay` at least as long, while one that only shortens the duration doesn't. Behavior is unchanged (see [Constraints and caveats](README.md#constraints-and-caveats)).
 
 ## [0.19.0] - 2026-11-25
 
