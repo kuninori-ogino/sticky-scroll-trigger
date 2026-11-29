@@ -3177,15 +3177,7 @@ const jumpTo = async (
   }), id);
 };
 
-test('a native same-page anchor lands exactly on target, from any starting scroll position', async ({
-  page,
-}) => {
-  // Runs on every engine unconditionally: the scroll-dependent half of the correction rides a CSS
-  // scroll-driven animation where supported, and an equivalent `scroll` listener where it isn't
-  // (Firefox, as of this writing); see scrollMargin.ts's module doc comment. Both are expected
-  // to be exact from any starting position, not just from above the freeze windows.
-  await page.goto('/fixtures/scrollMargin.html');
-
+const expectAnchorsToLand = async (page: import('@playwright/test').Page) => {
   for (const id of ['beforeScene1', 'afterScene1', 'afterScene2']) {
     const arrival = await findArrivalScroll(page, id);
 
@@ -3206,6 +3198,63 @@ test('a native same-page anchor lands exactly on target, from any starting scrol
       }
     }
   }
+};
+
+test('a native same-page anchor lands exactly on target, from any starting scroll position', async ({
+  page,
+}) => {
+  await page.goto('/fixtures/scrollMargin.html');
+
+  const usesCssRamp = await page.evaluate(() =>
+    (window as never as { __scrollDrivenAnimationsSupported: () => boolean })
+      .__scrollDrivenAnimationsSupported());
+
+  expect(await page.evaluate(() =>
+    (window as never as { __moduleSheetCount: () => number }).__moduleSheetCount()))
+    .toBe(usesCssRamp ? 1 : 0);
+
+  await expectAnchorsToLand(page);
+});
+
+// Makes feature detection report no scroll-driven animations, so every engine takes the JS ramp.
+const forceJsRamp = (page: import('@playwright/test').Page) =>
+  page.addInitScript(() => {
+    const supports = CSS.supports.bind(CSS);
+
+    Object.defineProperty(CSS, 'supports', {
+      value: (property: string, value?: string) => {
+        if (property.includes('animation-timeline')) return false;
+
+        return value === undefined ? supports(property) : supports(property, value);
+      },
+    });
+  });
+
+// An engine without scroll-driven animations once got the ramps' stylesheet anyway: the
+// unparseable animation-timeline left a 0s animation that jumped every ramp to the full dwell at
+// load (see ARCHITECTURE.md's "Why the animation rule needs an explicit @supports gate"). This
+// checks that no sheet is adopted and every ramp reads 0px before any 'scroll' event has fired.
+test('a native same-page anchor lands exactly on target with the JS ramp, from any starting scroll position', async ({
+  page,
+}) => {
+  await forceJsRamp(page);
+  await page.goto('/fixtures/scrollMargin.html');
+
+  expect(await page.evaluate(() =>
+    (window as never as { __scrollDrivenAnimationsSupported: () => boolean })
+      .__scrollDrivenAnimationsSupported())).toBe(false);
+  expect(await page.evaluate(() =>
+    (window as never as { __moduleSheetCount: () => number }).__moduleSheetCount())).toBe(0);
+
+  const ramps = await page.evaluate(() => {
+    const cs = getComputedStyle(document.getElementById('afterScene1') as HTMLElement);
+
+    return [0, 1].map((i) => cs.getPropertyValue(`--sst0-c${i}`).trim());
+  });
+
+  expect(ramps.every((value) => value === '' || value === '0px')).toBe(true);
+
+  await expectAnchorsToLand(page);
 });
 
 // A cover's wrapper holds everything before trigger stuck until the cover's parent ends, carrying
@@ -3548,55 +3597,6 @@ test('destroy() hands scroll-margin-top back and removes the injected stylesheet
     await page.evaluate(() =>
       (window as never as { __moduleSheetCount: () => number }).__moduleSheetCount()),
   ).toBe(0);
-});
-
-// Regression test for a real bug in this module's stylesheet: on a browser that doesn't
-// support `animation-timeline: scroll(...)` (Firefox, as of this writing), that whole
-// declaration is dropped as invalid, leaving `animation-timeline` at its initial value `auto`.
-// Under `auto`, the `animation` shorthand this module also writes is an ordinary time-based
-// animation with no explicit duration, i.e. 0s, and a 0-duration animation with fill-mode
-// `both` still runs, instantly: every custom property jumped straight to its keyframe's `to`
-// value (the layer's full dwell) the moment the page loaded, rather than staying at 0px the way
-// an unset var() should. scrollMargin.ts now gates the whole animation rule behind
-// `@supports (animation-timeline: scroll())`, so an unsupporting browser never runs it at all:
-// every var() genuinely falls back to 0px, and a `scroll` listener (verified elsewhere by the
-// "lands exactly" test above, which now runs unconditionally) supplies the same values instead.
-// This only reproduces on an engine that lacks the feature, so it's meaningless to run on
-// Chromium/WebKit (where it would pass either way).
-test('an engine without animation-timeline: scroll() never runs the animation shorthand at all', async ({
-  page,
-  browserName,
-}) => {
-  test.skip(browserName !== 'firefox', 'only meaningful without animation-timeline: scroll() support');
-
-  await page.goto('/fixtures/scrollMargin.html');
-
-  expect(
-    await page.evaluate(() =>
-      (window as never as { __scrollDrivenAnimationsSupported: () => boolean })
-        .__scrollDrivenAnimationsSupported(),
-    ),
-  ).toBe(false);
-
-  // What keeps the bug this test is named for out of reach: an engine that can't parse the
-  // declaration never receives the stylesheet at all, so the animation it would have mangled is
-  // never emitted. buildStylesheet's @supports gate still wraps the rule, as a second line for a
-  // CSS.supports() that disagrees with the parser, but nothing here depends on it.
-  expect(
-    await page.evaluate(() =>
-      (window as never as { __moduleSheetCount: () => number }).__moduleSheetCount()),
-  ).toBe(0);
-
-  // At load, before any 'scroll' event has fired, every consumed-dwell custom property must
-  // already read back as 0px (the correct value at scroll 0, and what the named bug got wrong by
-  // jumping straight to the layer's full dwell).
-  const ramps = await page.evaluate(() => {
-    const cs = getComputedStyle(document.getElementById('afterScene1') as HTMLElement);
-
-    return [0, 1].map((i) => cs.getPropertyValue(`--sst0-c${i}`).trim());
-  });
-
-  expect(ramps.every((value) => value === '' || value === '0px')).toBe(true);
 });
 
 // Regression test for a real bug: the author's scroll-margin-top used to be read only once, the
@@ -4637,17 +4637,7 @@ for (const scroll of [1500, 3000]) {
 // resize froze WebKit, breakpoint switch or not.
 for (const width of [600, 1000]) {
   test(`a resize to ${width}px at 3000px over 20 nested Scene layers finishes quickly with the JS ramp`, async ({ page }) => {
-    await page.addInitScript(() => {
-      const supports = CSS.supports.bind(CSS);
-
-      Object.defineProperty(CSS, 'supports', {
-        value: (property: string, value?: string) => {
-          if (property.includes('animation-timeline')) return false;
-
-          return value === undefined ? supports(property) : supports(property, value);
-        },
-      });
-    });
+    await forceJsRamp(page);
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto('/fixtures/matchMediaNested.html');
     await page.waitForFunction(() => (window as never as MatchMediaNestedWindow).__setups === 1);

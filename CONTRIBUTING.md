@@ -47,6 +47,9 @@ Test split:
 - jsdom (Vitest): every other `src/*.test.ts`, each marked with `// @vitest-environment jsdom`
 - Real browser (Playwright): `e2e/StickyScrollTrigger.spec.ts`
 
+Tests that call `forceJsRamp` override feature detection, so the `scroll` listener fallback runs on
+all three engines.
+
 Rule of thumb: layout-dependent behavior (for example `documentTop`) belongs in e2e.
 
 ## Coding conventions
