@@ -694,11 +694,21 @@ describe('fitPinBoxes', () => {
 
     fitPinBoxes([pin]);
 
-    expect(pin.trigger.style.cssText).toBe(
-      'width: 30px !important; max-width: 30px !important; height: 20px !important; '
-      + 'max-height: 20px !important; min-height: 20px !important; '
-      + 'padding: 1px 2px !important; margin: 3px 4px !important;',
-    );
+    expect(declarations(pin.trigger)).toEqual([
+      'height: 20px important',
+      'margin-bottom: 3px important',
+      'margin-left: 4px important',
+      'margin-right: 4px important',
+      'margin-top: 3px important',
+      'max-height: 20px important',
+      'max-width: 30px important',
+      'min-height: 20px important',
+      'padding-bottom: 1px important',
+      'padding-left: 2px important',
+      'padding-right: 2px important',
+      'padding-top: 1px important',
+      'width: 30px important',
+    ]);
   });
 
   it('holds only a block-flow trigger\'s height, leaving its width, padding and margins to its rules', () => {
@@ -1705,10 +1715,11 @@ describe('measureUsedHeight', () => {
     return measureUsedHeight(document.getElementById('el') as HTMLElement);
   };
 
+  // Whole-pixel borders, since jsdom and browsers snap fractional ones.
   it('adds a content-box element\'s padding and borders back, keeping the fractions', () => {
     expect(measure(
-      'height:100.25px;padding:5.5px 0;border-top:1.25px solid red;border-bottom:2.25px solid red',
-    )).toBe(114.75);
+      'height:100.25px;padding:5.5px 0;border-top:1px solid red;border-bottom:2px solid red',
+    )).toBe(114.25);
   });
 
   it('adds nothing to a border-box element, whose computed height is the border box', () => {

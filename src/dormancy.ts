@@ -85,8 +85,8 @@ interface StickyRecord {
 
 // True only on WebKit, which every browser on iOS/iPadOS uses. The font keyword exists only in
 // Apple's builds; every WebKit build reports Apple as the vendor, Linux's included. jsdom reports
-// that vendor and, from 31, supports the keyword too, but has no layout to spare: a test suite
-// running the library there gets the 'off' behavior.
+// that vendor and supports the keyword too, but has no layout to spare: a test suite running the
+// library there gets the 'off' behavior.
 export const isWebKit = (): boolean => {
   if (typeof navigator !== 'undefined' && /\bjsdom\//.test(navigator.userAgent)) return false;
 

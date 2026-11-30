@@ -8,10 +8,9 @@ import type { CoverCarry, PlannedCarry, SceneDwell } from './scrollMargin';
 // evaluate that text, though: whether each layer's clamp() step counts its dwell is only visible
 // in a real browser.
 //
-// jsdom implements no document.adoptedStyleSheets, so usesCssRamp is false and every sync() here
-// takes the JS ramp path. The CSS path's own text is checked by calling buildStylesheet directly;
-// whether the browser then animates it, and whether either path's numbers make a real
-// scroll-into-view land correctly, is e2e/StickyScrollTrigger.spec.ts's job.
+// vitest.setup.ts keeps every sync() here on the JS ramp. The CSS path's own text is checked by
+// calling buildStylesheet directly; whether the browser then animates it, and whether either path's
+// numbers make a real scroll-into-view land correctly, is e2e/StickyScrollTrigger.spec.ts's job.
 
 const query = (sel: string) => document.querySelector<HTMLElement>(sel)!;
 const dwell = (freezeStart: number, freezeEnd: number): SceneDwell => ({ freezeStart, freezeEnd });
@@ -411,7 +410,7 @@ describe('restore', () => {
   });
 });
 
-// The branch jsdom actually takes, standing in for the CSS ramp where scroll-driven animations or
+// The branch the unit tests take, standing in for the CSS ramp where scroll-driven animations or
 // constructed stylesheets are missing. It writes the same h_i values the keyframes below would.
 describe('the JS ramp fallback', () => {
   const consumed = (host: HTMLElement, index: number) =>

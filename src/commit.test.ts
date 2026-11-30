@@ -244,11 +244,11 @@ describe('commitCssText', () => {
   });
 });
 
-describe('commitPinOffsets', () => {
-  const offsets = (el: HTMLElement) => ['position', 'top', 'right', 'bottom', 'left'].map(
-    (property) => `${el.style.getPropertyValue(property)} ${el.style.getPropertyPriority(property)}`,
-  );
+const offsets = (el: HTMLElement) => ['position', 'top', 'right', 'bottom', 'left'].map(
+  (property) => `${el.style.getPropertyValue(property)} ${el.style.getPropertyPriority(property)}`,
+);
 
+describe('commitPinOffsets', () => {
   it('makes outer relative with the offset in px, all !important', () => {
     const outer = element();
 
@@ -288,8 +288,8 @@ describe('holdRelativeForRead', () => {
 
     holdRelativeForRead(el);
 
-    expect(el.style.cssText).toBe('position: relative !important; top: auto !important; '
-      + 'left: auto !important; bottom: auto !important; right: auto !important;');
+    expect(offsets(el)).toEqual(['relative important', ...Array(4).fill('auto important')]);
+    expect(el.style).toHaveLength(5);
   });
 });
 

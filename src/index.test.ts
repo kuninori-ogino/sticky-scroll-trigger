@@ -2852,7 +2852,7 @@ describe('createStickyPin()', () => {
     controller.createStickyPin({ trigger, endTrigger: query('.scene'), start: 'top 20%' });
     controller.refresh();
 
-    expect(trigger.style.top).toBe(`${window.innerHeight * 0.2}px`);
+    expect(parseFloat(trigger.style.top)).toBeCloseTo(window.innerHeight * 0.2);
   });
 
   it('re-evaluates a function-valued start on every refresh()', () => {

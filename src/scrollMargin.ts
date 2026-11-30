@@ -182,8 +182,8 @@ const usesCssRamp = supportsScrollDrivenAnimations && supportsConstructedStyleSh
 // as text (rather than through the Web Animations API) so the custom-property animation runs
 // through the same CSS path that was verified in both engines.
 //
-// Exported for scrollMargin.test.ts alone: jsdom has no adoptedStyleSheets, so a sync() there never
-// reaches this, leaving the text it produces checkable only by calling it directly.
+// Exported for scrollMargin.test.ts alone: vitest.setup.ts keeps sync() on the JS ramp there, so
+// the text this produces is checkable only by calling it directly.
 export const buildStylesheet = (
   instanceId: string,
   scenes: readonly SceneDwell[],

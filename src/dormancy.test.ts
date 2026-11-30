@@ -30,7 +30,7 @@ describe('mergeIntervals', () => {
   });
 });
 
-// jsdom passes both checks (the keyword from 31); a suite running the library there must get 'off'.
+// jsdom passes both checks; a suite running the library there must get the 'off' behavior.
 describe('isWebKit', () => {
   afterEach(() => {
     vi.restoreAllMocks();
