@@ -2884,8 +2884,7 @@ describe('createStickyPin()', () => {
         endTrigger: query('.scene'),
         start: 'top top',
         top: 20,
-      }),
-    ).toThrow(/accepts either start or top, not both/);
+      })).toThrow(/accepts either start or top, not both/);
   });
 
   // Reserving the bare-number slot for GSAP's meaning is what leaves a pin no way to spell a px
@@ -2953,8 +2952,7 @@ describe('createStickyPin()', () => {
         trigger: query('.inside'),
         endTrigger: query('.scene'),
         top: Number.NaN,
-      }),
-    ).toThrow(/top must be a finite number/);
+      })).toThrow(/top must be a finite number/);
 
     controller.createStickyPin({
       trigger: query('.inside'),
@@ -2982,8 +2980,7 @@ describe('createStickyPin()', () => {
     controller.createStickyPin({ trigger: query('.inside'), endTrigger: query('.scene') });
 
     expect(() =>
-      controller.createStickyPin({ trigger: query('.inside'), endTrigger: query('.scene') }),
-    ).toThrow(/<section\.inside> is already registered as a pin trigger/);
+      controller.createStickyPin({ trigger: query('.inside'), endTrigger: query('.scene') })).toThrow(/<section\.inside> is already registered as a pin trigger/);
   });
 
   it('throws when registering after destroy()', () => {
@@ -2992,8 +2989,7 @@ describe('createStickyPin()', () => {
     controller.destroy();
 
     expect(() =>
-      controller.createStickyPin({ trigger: query('.inside'), endTrigger: query('.scene') }),
-    ).toThrow(/cannot register a new pin after destroy\(\)/);
+      controller.createStickyPin({ trigger: query('.inside'), endTrigger: query('.scene') })).toThrow(/cannot register a new pin after destroy\(\)/);
   });
 
   it('destroy() tears down outer/inner and returns trigger to its original position', () => {
@@ -4388,7 +4384,11 @@ describe('\'max\' end keyword', () => {
     controller.refresh();
 
     expect(seen).toEqual([
-      'relative important', 'auto important', 'auto important', 'auto important', 'auto important',
+      'relative important',
+      'auto important',
+      'auto important',
+      'auto important',
+      'auto important',
     ]);
     expect([good.style.position, good.style.bottom, good.style.left, good.style.right])
       .toEqual(['sticky', '', '30px', '']);
@@ -4757,8 +4757,7 @@ describe('rejecting duplicate registration', () => {
     controller.createStickyTrigger({ trigger: query('.scene') });
 
     expect(() =>
-      controller.createStickyPin({ trigger: query('.scene'), endTrigger: query('.inside') }),
-    ).toThrow(/<section\.scene> is already registered as a trigger for another layer/);
+      controller.createStickyPin({ trigger: query('.scene'), endTrigger: query('.inside') })).toThrow(/<section\.scene> is already registered as a trigger for another layer/);
   });
 
   it('also throws when createStickyPin\'s trigger and createStickyTrigger\'s trigger are the same element (reversed order)', () => {

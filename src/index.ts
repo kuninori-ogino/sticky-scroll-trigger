@@ -1006,7 +1006,11 @@ export default class StickyScrollTrigger {
 
       return outer && inner
         ? [{
-            layer, outer, inner, trigger, savedPosition,
+            layer,
+            outer,
+            inner,
+            trigger,
+            savedPosition,
             savedStyle: outer.style.cssText,
             range: inner.style.height,
           }]
@@ -1461,8 +1465,7 @@ export default class StickyScrollTrigger {
     });
 
     const measured: LayerMeasurement[] = active.map((layer, ownIndex) =>
-      measureLayer(this.#rootElement, viewportHeight, layer, ownIndex, indexByTrigger),
-    );
+      measureLayer(this.#rootElement, viewportHeight, layer, ownIndex, indexByTrigger));
 
     return { structureTop, measured };
   }

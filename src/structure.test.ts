@@ -67,7 +67,8 @@ describe('buildStructure - Scene layers', () => {
 
     expect([layers[0].container!, layers[1].container!].map((container) => ['margin', 'padding', 'display']
       .map((property) => container.style.getPropertyValue(property)))).toEqual([
-      ['0px', '0px', 'block'], ['', '', ''],
+      ['0px', '0px', 'block'],
+      ['', '', ''],
     ]);
   });
 

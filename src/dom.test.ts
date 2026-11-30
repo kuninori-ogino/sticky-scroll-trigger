@@ -412,9 +412,13 @@ describe('wrapPin', () => {
     const { outer } = wrapPin(document.getElementById('trigger')!);
 
     expect(['overflow', 'columns', 'clip-path', 'mask'].map((property) => [
-      outer.style.getPropertyValue(property), outer.style.getPropertyPriority(property),
+      outer.style.getPropertyValue(property),
+      outer.style.getPropertyPriority(property),
     ])).toEqual([
-      ['visible', 'important'], ['auto', 'important'], ['none', 'important'], ['none', 'important'],
+      ['visible', 'important'],
+      ['auto', 'important'],
+      ['none', 'important'],
+      ['none', 'important'],
     ]);
     expect(inlineSamples(outer)).toEqual(['', '', '', '', 'none important', '']);
   });
@@ -1025,15 +1029,36 @@ describe('fitPinBoxes', () => {
       const style = getComputedStyle(pin.inner);
 
       return [
-        style.paddingTop, style.borderBottomWidth, style.marginTop, style.display, style.overflow,
-        style.maxHeight, style.minHeight, style.position, style.cssFloat, style.columnCount,
-        style.transform, style.boxSizing, style.width,
+        style.paddingTop,
+        style.borderBottomWidth,
+        style.marginTop,
+        style.display,
+        style.overflow,
+        style.maxHeight,
+        style.minHeight,
+        style.position,
+        style.cssFloat,
+        style.columnCount,
+        style.transform,
+        style.boxSizing,
+        style.width,
       ];
     };
 
     const plain = [
-      '0px', '0px', '0px', 'block', 'visible', 'none', '0px', 'static', 'none', 'auto', 'none',
-      'content-box', 'auto',
+      '0px',
+      '0px',
+      '0px',
+      'block',
+      'visible',
+      'none',
+      '0px',
+      'static',
+      'none',
+      'auto',
+      'none',
+      'content-box',
+      'auto',
     ];
     const important = rule.split('; ').map((declaration) => `${declaration} !important`).join('; ');
 

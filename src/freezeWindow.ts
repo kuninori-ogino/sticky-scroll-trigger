@@ -23,35 +23,35 @@
 import { resolveAnchorTop, resolveElementFraction } from './position';
 
 // The result of resolving start during refresh()'s first pass.
-export type StartSpec
+export type StartSpec =
   // The usual case: a position clause resolved relative to trigger's own natural position.
   // elementFraction is the clause's element side as a share of trigger's height (see
   // position.ts's resolveElementFraction).
-  = | { mode: 'clause'; anchorOffset: number; elementFraction: number }
-    // A bare number, which GSAP reads as an absolute scroll position unrelated to trigger's own
-    // natural position. See position.ts's isAbsoluteFormat.
-    | { mode: 'absolute'; value: number };
+  | { mode: 'clause'; anchorOffset: number; elementFraction: number }
+  // A bare number, which GSAP reads as an absolute scroll position unrelated to trigger's own
+  // natural position. See position.ts's isAbsoluteFormat.
+  | { mode: 'absolute'; value: number };
 
 // The result of resolving end during refresh()'s first pass.
-export type EndSpec
+export type EndSpec =
   // end omitted on a cover layer. Auto-computed as "until cover fully covers it".
-  = | { mode: 'auto' }
-    // Dwell-distance notation ('+=500'). Relative distance (px) from freezeStart.
-    | { mode: 'dwell'; distancePx: number }
-    // A bare number, unrelated to freezeStart (same rule as StartSpec's absolute mode above).
-    | { mode: 'absolute'; value: number }
-    // GSAP's 'max' notation: an offset (px) from the document's max scroll position. Cover layers
-    // only, since a Scene layer's own dwell padding would make it self-referential (measure.ts's
-    // resolveEndSpec rejects that).
-    | { mode: 'max'; offsetPx: number }
-    | {
-      mode: 'clause';
-      clause: string;
-      // Position of an unregistered endTrigger inside the shared container, measured in pass 1.
-      rawTop: number | null;
-      // An endTrigger outside the shared container; re-measured after padding is finalized.
-      measureLive: boolean;
-    };
+  | { mode: 'auto' }
+  // Dwell-distance notation ('+=500'). Relative distance (px) from freezeStart.
+  | { mode: 'dwell'; distancePx: number }
+  // A bare number, unrelated to freezeStart (same rule as StartSpec's absolute mode above).
+  | { mode: 'absolute'; value: number }
+  // GSAP's 'max' notation: an offset (px) from the document's max scroll position. Cover layers
+  // only, since a Scene layer's own dwell padding would make it self-referential (measure.ts's
+  // resolveEndSpec rejects that).
+  | { mode: 'max'; offsetPx: number }
+  | {
+    mode: 'clause';
+    clause: string;
+    // Position of an unregistered endTrigger inside the shared container, measured in pass 1.
+    rawTop: number | null;
+    // An endTrigger outside the shared container; re-measured after padding is finalized.
+    measureLive: boolean;
+  };
 
 type ClauseEnd = Extract<EndSpec, { mode: 'clause' }>;
 

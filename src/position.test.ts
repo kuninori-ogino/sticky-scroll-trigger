@@ -146,8 +146,12 @@ describe('parseClauseToken', () => {
   it('throws with the generic message for every other malformed token', () => {
     const rejected = [
       'left', // not a keyword
-      'top+=10vh', '100vh', '100pxpx', // a unit that is neither '%' nor 'px'
-      '.', '..', 'top+=.', // no digits at all
+      'top+=10vh',
+      '100vh',
+      '100pxpx', // a unit that is neither '%' nor 'px'
+      '.',
+      '..',
+      'top+=.', // no digits at all
       '1.2.3', // more than one dot
       '', // nothing at all
     ];
@@ -497,11 +501,32 @@ describe('classifyPosition', () => {
   // territory would fail here rather than send a call path down the wrong branch.
   it('never lets more than one of the three named predicates match the same input', () => {
     const samples: readonly (string | number)[] = [
-      500, 0, -500, 0.5, Infinity, -Infinity,
-      '500', '-500', '500.5', '  500  ', 'Infinity', '-Infinity',
-      '+=500', '+=100%', '+=500px', ' +=500 ',
-      'max', 'max-=100', 'max+=10%', ' max ',
-      'top top', 'bottom', 'center center', '50% top', 'top+=50 bottom', '+=100 bottom',
+      500,
+      0,
+      -500,
+      0.5,
+      Infinity,
+      -Infinity,
+      '500',
+      '-500',
+      '500.5',
+      '  500  ',
+      'Infinity',
+      '-Infinity',
+      '+=500',
+      '+=100%',
+      '+=500px',
+      ' +=500 ',
+      'max',
+      'max-=100',
+      'max+=10%',
+      ' max ',
+      'top top',
+      'bottom',
+      'center center',
+      '50% top',
+      'top+=50 bottom',
+      '+=100 bottom',
     ];
 
     samples.forEach((sample) => {

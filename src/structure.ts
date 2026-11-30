@@ -4,7 +4,12 @@
  */
 
 import {
-  compareDocumentOrder, leaveScenePlace, moveInto, unwrapCover, wrapCover, wrapScene,
+  compareDocumentOrder,
+  leaveScenePlace,
+  moveInto,
+  unwrapCover,
+  wrapCover,
+  wrapScene,
 } from './dom';
 import type { CoverLayer, Layer } from './types';
 

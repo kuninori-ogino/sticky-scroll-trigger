@@ -51,7 +51,7 @@ afterEach(() => {
 // A class inside GSAP's refresh with the record `rec`, or outside one.
 const makeClass = (
   { rec, scrolling = false, updating = false, refreshing = rec !== undefined }:
-  { rec?: number; scrolling?: boolean; updating?: boolean; refreshing?: boolean } = {},
+    { rec?: number; scrolling?: boolean; updating?: boolean; refreshing?: boolean } = {},
 ) => {
   const scrollFunc = Object.assign(() => scroll, { rec });
 

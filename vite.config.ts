@@ -49,8 +49,7 @@ export default defineConfig({
         // (matching the policy of the JS side's comments setting).
         const withoutComments = withReference
           .replace(/\/\*\*?[\s\S]*?\*\//g, (comment) =>
-            /@license|@preserve/.test(comment) ? comment : '',
-          )
+            /@license|@preserve/.test(comment) ? comment : '')
           .replace(/\n{3,}/g, '\n\n');
 
         return { filePath, content: `${banner}\n${withoutComments}` };

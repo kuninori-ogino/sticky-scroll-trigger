@@ -47,7 +47,7 @@ const instanceIdOf = (marked: HTMLElement) => marked.getAttributeNames()
 const correction = (
   marked: HTMLElement,
   { top = 0, windows = [], authorPx = 0, carried = [] }:
-  { top?: number; windows?: [number, number][]; authorPx?: number; carried?: number[] },
+    { top?: number; windows?: [number, number][]; authorPx?: number; carried?: number[] },
 ) => {
   const id = instanceIdOf(marked);
   const added = [

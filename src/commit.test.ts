@@ -255,7 +255,10 @@ describe('commitPinOffsets', () => {
     commitPinOffsets(outer, { top: 40, left: -12.5 });
 
     expect(offsets(outer)).toEqual([
-      'relative important', '40px important', 'auto important', 'auto important',
+      'relative important',
+      '40px important',
+      'auto important',
+      'auto important',
       '-12.5px important',
     ]);
   });
@@ -305,8 +308,7 @@ describe('commitOuterPosition', () => {
     commitPinOffsets(outer, { top: 40, left: 0 });
     commitOuterPosition(outer, saved);
 
-    const position = [outer.style.position, outer.style.getPropertyPriority('position'),
-      outer.style.top];
+    const position = [outer.style.position, outer.style.getPropertyPriority('position'), outer.style.top];
 
     restore();
     expect(position).toEqual(['relative', 'important', 'auto']);

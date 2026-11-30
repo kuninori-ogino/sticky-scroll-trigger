@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { dwellBeforeReach, dwellConsumedAt, planLayers } from './freezeWindow';
 import type {
-  EndTriggerMeasurement, LayerMeasurement, LayerPlan, PlanDeps,
+  EndTriggerMeasurement,
+  LayerMeasurement,
+  LayerPlan,
+  PlanDeps,
 } from './freezeWindow';
 
 // planLayers never touches the DOM,

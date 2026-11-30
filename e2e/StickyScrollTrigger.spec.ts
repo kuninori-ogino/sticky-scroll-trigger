@@ -1408,8 +1408,7 @@ test('a pinned trigger with vertical margins rests at exactly the top its start 
   await page.goto('/fixtures/pinReservesSpace.html');
 
   const heldTop = await page.evaluate(() =>
-    (window as unknown as { __pinTopAt: (y: number) => number }).__pinTopAt(600),
-  );
+    (window as unknown as { __pinTopAt: (y: number) => number }).__pinTopAt(600));
 
   expect(heldTop).toBeCloseTo(0, 0);
 });
@@ -1464,8 +1463,19 @@ test('createStickyPin releases at the scroll its end names, whatever trigger\'s 
   };
 
   for (const id of [
-    'bottom', 'both', 'negative', 'percent', 'float', 'float-negative', 'inline', 'float-all',
-    'item-inline', 'strut', 'strut-self', 'float-before', 'self',
+    'bottom',
+    'both',
+    'negative',
+    'percent',
+    'float',
+    'float-negative',
+    'inline',
+    'float-all',
+    'item-inline',
+    'strut',
+    'strut-self',
+    'float-before',
+    'self',
   ]) {
     const tops = await page.evaluate(
       (pinId) => (window as unknown as FixtureWindow).__topsAroundRelease(pinId),
@@ -1489,16 +1499,33 @@ test('createStickyPin keeps trigger\'s relative offset', async ({ page }) => {
 
   type FixtureWindow = Window & {
     __tops: (id: string) => Record<
-      'beforeEngage' | 'atEngage' | 'left' | 'atRelease' | 'after', number
+      'beforeEngage' | 'atEngage' | 'left' | 'atRelease' | 'after',
+      number
     >;
     __rest: (id: string) => number[];
     __resolved: (id: string) => number;
   };
 
   for (const id of [
-    'inline', 'bottom', 'rule', 'rule-em', 'float', 'rule-float', 'every-pin', 'percent',
-    'outer-rule-pin', 'moved', 'float-before', 'rule-float-before', 'abs-rel', 'abs-item',
-    'pct-bottom', 'pct-rtl', 'pct-auto', 'pct-left', 'pct-flex',
+    'inline',
+    'bottom',
+    'rule',
+    'rule-em',
+    'float',
+    'rule-float',
+    'every-pin',
+    'percent',
+    'outer-rule-pin',
+    'moved',
+    'float-before',
+    'rule-float-before',
+    'abs-rel',
+    'abs-item',
+    'pct-bottom',
+    'pct-rtl',
+    'pct-auto',
+    'pct-left',
+    'pct-flex',
   ]) {
     const tops = await page.evaluate(
       (pinId) => (window as unknown as FixtureWindow).__tops(pinId),
@@ -1533,7 +1560,8 @@ test('createStickyPin\'s range keeps its size and place under a page rule on div
 
   type FixtureWindow = Window & {
     __tops: (id: string) => Record<
-      'left' | 'width' | 'height' | 'beforeEngage' | 'atEngage' | 'atRelease' | 'after', number
+      'left' | 'width' | 'height' | 'beforeEngage' | 'atEngage' | 'atRelease' | 'after',
+      number
     >;
     __after: () => number;
     __fixed: () => number[];
@@ -1545,7 +1573,13 @@ test('createStickyPin\'s range keeps its size and place under a page rule on div
   };
 
   for (const id of [
-    'moves-pin', 'clips-pin', 'grows-pin', 'aligns-pin', 'fonts-pin', 'all-pin', 'indents-pin',
+    'moves-pin',
+    'clips-pin',
+    'grows-pin',
+    'aligns-pin',
+    'fonts-pin',
+    'all-pin',
+    'indents-pin',
     'holds-pin',
   ]) {
     const tops = await page.evaluate(
@@ -1576,8 +1610,19 @@ test('createStickyPin\'s range keeps its size and place under a page rule on div
 
   expect(await page.evaluate(() => (window as unknown as FixtureWindow).__paint()))
     .toEqual([
-      '1', 'none', 'none', 'normal', 'auto', 'none', '0px', 'rgba(0, 0, 0, 0)', 'none', 'none', 'none',
-      'none', 'none',
+      '1',
+      'none',
+      'none',
+      'normal',
+      'auto',
+      'none',
+      '0px',
+      'rgba(0, 0, 0, 0)',
+      'none',
+      'none',
+      'none',
+      'none',
+      'none',
     ]);
 
   const text = await page.evaluate(() => {
@@ -1604,10 +1649,21 @@ const WRAPPER_RULES = {
   scene: {
     selector: '.page div div',
     rules: [
-      'padding-top: 20px', 'border-top: 5px solid', 'position: relative; top: 10px',
-      'overflow: hidden', 'height: 50px', 'max-height: 300px', 'display: inline', 'display: flex',
-      'float: left', 'position: absolute', 'columns: 2', 'padding-bottom: 20px', 'margin-top: 20px',
-      'margin-bottom: 20px', 'width: 50%',
+      'padding-top: 20px',
+      'border-top: 5px solid',
+      'position: relative; top: 10px',
+      'overflow: hidden',
+      'height: 50px',
+      'max-height: 300px',
+      'display: inline',
+      'display: flex',
+      'float: left',
+      'position: absolute',
+      'columns: 2',
+      'padding-bottom: 20px',
+      'margin-top: 20px',
+      'margin-bottom: 20px',
+      'width: 50%',
     ],
   },
   pin: {
@@ -1701,11 +1757,32 @@ const expectLayout = (actual: MarginLayout, natural: MarginLayout, label: string
 };
 
 const MARGIN_CASES = [
-  'edges', 'ownBottom', 'floatBefore', 'nested', 'padded', 'nestedOnly', 'childBottom', 'negative',
-  'transformed', 'floatInside', 'sectionEnd', 'borderBox', 'childRule', 'childRulePercent',
-  'childRuleCalc', 'childRuleImportant', 'childRulePadding', 'childRuleAlign', 'childRuleMinHeight',
-  'childRuleHeight', 'childRuleHidden', 'childRuleNested', 'childRuleVertical', 'childRuleList',
-  'empty', 'clears',
+  'edges',
+  'ownBottom',
+  'floatBefore',
+  'nested',
+  'padded',
+  'nestedOnly',
+  'childBottom',
+  'negative',
+  'transformed',
+  'floatInside',
+  'sectionEnd',
+  'borderBox',
+  'childRule',
+  'childRulePercent',
+  'childRuleCalc',
+  'childRuleImportant',
+  'childRulePadding',
+  'childRuleAlign',
+  'childRuleMinHeight',
+  'childRuleHeight',
+  'childRuleHidden',
+  'childRuleNested',
+  'childRuleVertical',
+  'childRuleList',
+  'empty',
+  'clears',
 ];
 
 // A block pin's wrappers leave its margins collapsing as they do unwrapped, the margins its
@@ -2552,8 +2629,7 @@ test('killing every trigger within the same task still moves rootElement only on
 
   const result = await page.evaluate(() =>
     (window as unknown as { __runBatchKillAll: () => Promise<BatchKillResult> })
-      .__runBatchKillAll(),
-  );
+      .__runBatchKillAll());
 
   expect(result.killedCount).toBe(3);
   expect(result.rootMoveCount).toBe(1);
@@ -2570,8 +2646,7 @@ test('the surviving layer\'s freeze window, shifted by a kill, is tracked by GSA
 
   const result = await page.evaluate(() =>
     (window as unknown as { __runBatchKillPartial: () => Promise<BatchKillResult> })
-      .__runBatchKillPartial(),
-  );
+      .__runBatchKillPartial());
 
   expect(result.killedCount).toBe(2);
   expect(result.rootMoveCount).toBe(0);
@@ -2822,8 +2897,7 @@ test('a Scene layer after a not-yet-wrapped pin gets a stable freeze window on t
   const readSceneFreezeWindow = () =>
     page.evaluate(() =>
       (window as unknown as { __sceneFreezeWindow: () => { start: number; end: number } })
-        .__sceneFreezeWindow(),
-    );
+        .__sceneFreezeWindow());
   const afterFirstRefresh = await readSceneFreezeWindow();
 
   await page.evaluate(() => (window as unknown as { __refreshAgain: () => void }).__refreshAgain());
@@ -2848,8 +2922,7 @@ test('killing a pin leaves the freeze window of the Scene layer below it, in the
           after: { module: number; gsap: number };
         }>;
       }
-    ).__runPinKill(),
-  );
+    ).__runPinKill());
 
   // 100 lead + 60 collapsed margin + 300 pin
   expect(result.before).toEqual({ module: 460, gsap: 460 });
@@ -2871,8 +2944,7 @@ test('killing a pin grown since the last refresh() moves the Scene layer below i
           after: { module: number; gsap: number };
         }>;
       }
-    ).__runPinKill(40),
-  );
+    ).__runPinKill(40));
 
   expect(result.before.module).toBe(460);
   expect(result.after).toEqual({ module: 500, gsap: 500 });
@@ -3048,13 +3120,11 @@ test('destroy() restores the cover\'s lifted position/z-index and unwinds the DO
         window as unknown as {
           __coverComputedStyle: () => { position: string; zIndex: string };
         }
-      ).__coverComputedStyle(),
-    );
+      ).__coverComputedStyle());
   const triggerIsDirectRootChild = () =>
     page.evaluate(() =>
       (window as unknown as { __triggerIsDirectRootChild: () => boolean })
-        .__triggerIsDirectRootChild(),
-    );
+        .__triggerIsDirectRootChild());
   const styleWhileBuilt = await readCoverStyle();
 
   expect(styleWhileBuilt.position).toBe('relative');
@@ -3403,8 +3473,7 @@ test('the same anchors land short of their target when the correction is opted o
   expect(
     await page.evaluate(() =>
       (window as never as { __inlineScrollMarginTop: (id: string) => string })
-        .__inlineScrollMarginTop('afterScene1'),
-    ),
+        .__inlineScrollMarginTop('afterScene1')),
   ).toBe('');
 
   const arrival = await findArrivalScroll(page, 'afterScene1');
@@ -3564,8 +3633,7 @@ test('destroy() hands scroll-margin-top back and removes the injected stylesheet
   expect(
     await page.evaluate(() =>
       (window as never as { __inlineScrollMarginTop: (id: string) => string })
-        .__inlineScrollMarginTop('afterScene1'),
-    ),
+        .__inlineScrollMarginTop('afterScene1')),
   ).not.toBe('');
 
   const sheetsBefore = await page.evaluate(() =>
@@ -3583,15 +3651,13 @@ test('destroy() hands scroll-margin-top back and removes the injected stylesheet
   expect(
     await page.evaluate(() =>
       (window as never as { __inlineScrollMarginTop: (id: string) => string })
-        .__inlineScrollMarginTop('afterScene1'),
-    ),
+        .__inlineScrollMarginTop('afterScene1')),
   ).toBe('');
   // The author's own value survives the round trip untouched.
   expect(
     await page.evaluate(() =>
       (window as never as { __computedScrollMarginTop: (id: string) => string })
-        .__computedScrollMarginTop('withAuthorMargin'),
-    ),
+        .__computedScrollMarginTop('withAuthorMargin')),
   ).toBe('40px');
   expect(
     await page.evaluate(() =>

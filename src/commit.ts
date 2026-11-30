@@ -7,8 +7,12 @@
  */
 
 import {
-  clearWrapperStyle, isLifted, resetStickyPosition, restoreInline,
-  restoreInlinePosition, setRangeHeight,
+  clearWrapperStyle,
+  isLifted,
+  resetStickyPosition,
+  restoreInline,
+  restoreInlinePosition,
+  setRangeHeight,
 } from './dom';
 import type { InlinePosition, PinOffsets } from './dom';
 
