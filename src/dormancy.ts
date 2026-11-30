@@ -84,13 +84,16 @@ interface StickyRecord {
 }
 
 // True only on WebKit, which every browser on iOS/iPadOS uses. The font keyword exists only in
-// Apple's builds; every WebKit build reports Apple as the vendor, Linux's included. So does jsdom,
-// which has no layout to spare: a test suite running the library there gets the 'off' behavior.
-export const isWebKit = (): boolean =>
-  (typeof CSS !== 'undefined' && typeof CSS.supports === 'function'
+// Apple's builds; every WebKit build reports Apple as the vendor, Linux's included. jsdom reports
+// that vendor and, from 31, supports the keyword too, but has no layout to spare: a test suite
+// running the library there gets the 'off' behavior.
+export const isWebKit = (): boolean => {
+  if (typeof navigator !== 'undefined' && /\bjsdom\//.test(navigator.userAgent)) return false;
+
+  return (typeof CSS !== 'undefined' && typeof CSS.supports === 'function'
     && CSS.supports('font', '-apple-system-body'))
-  || (typeof navigator !== 'undefined' && navigator.vendor === 'Apple Computer, Inc.'
-    && !/\bjsdom\//.test(navigator.userAgent));
+  || (typeof navigator !== 'undefined' && navigator.vendor === 'Apple Computer, Inc.');
+};
 
 export const mergeIntervals = (intervals: readonly [number, number][]): [number, number][] => {
   const sorted = intervals.filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);

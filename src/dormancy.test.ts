@@ -30,16 +30,31 @@ describe('mergeIntervals', () => {
   });
 });
 
-// jsdom reports WebKit's vendor; a suite running the library there must get the 'off' behavior.
+// jsdom passes both checks (the keyword from 31); a suite running the library there must get 'off'.
 describe('isWebKit', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
 
   it('takes Apple\'s vendor as WebKit, but not jsdom\'s', () => {
     vi.spyOn(navigator, 'vendor', 'get').mockReturnValue('Apple Computer, Inc.');
+    vi.stubGlobal('CSS', { supports: () => false });
     expect(isWebKit()).toBe(false);
 
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
       'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15',
+    );
+    expect(isWebKit()).toBe(true);
+  });
+
+  it('takes Apple\'s font keyword as WebKit, but not jsdom\'s', () => {
+    vi.spyOn(navigator, 'vendor', 'get').mockReturnValue('');
+    vi.stubGlobal('CSS', { supports: () => true });
+    expect(isWebKit()).toBe(false);
+
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
     );
     expect(isWebKit()).toBe(true);
   });
