@@ -36,23 +36,37 @@
 
       gsap.registerPlugin(ScrollTrigger);
 
-      if (new URLSearchParams(location.search).has('noanchor')) {
+      const params = new URLSearchParams(location.search);
+
+      if (params.has('noanchor')) {
         document.documentElement.style.overflowAnchor = 'none';
       }
 
       const a = new StickyScrollTrigger('.ra');
       const b = new StickyScrollTrigger('.rb');
-      const ta = ['.a1', '.a2', '.a3'].map((sel) =>
-        ScrollTrigger.create(a.createStickyTrigger({ trigger: sel, end: '+=200' })),
-      );
+      const createA = () =>
+        ['.a1', '.a2', '.a3'].map((sel) =>
+          ScrollTrigger.create(a.createStickyTrigger({ trigger: sel, end: '+=200' })),
+        );
       // b2 freezes until b4 reaches the top, so b3's dwell is part of b2's.
-      const tb = [
+      const createB = () => [
         ScrollTrigger.create(b.createStickyTrigger({ trigger: '.b1', end: '+=200' })),
         ScrollTrigger.create(
           b.createStickyTrigger({ trigger: '.b2', endTrigger: '.b4', end: 'top top' }),
         ),
         ScrollTrigger.create(b.createStickyTrigger({ trigger: '.b3', end: '+=200' })),
       ];
+      let ta;
+      let tb;
+
+      if (params.get('order') === 'ab') {
+        ta = createA();
+        tb = createB();
+      } else {
+        tb = createB();
+        ta = createA();
+      }
+
       const frames = () =>
         new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
@@ -60,7 +74,7 @@
 
       window.__windows = () => tb.map((t) => [t.start, t.end]);
 
-      // At rest, kills a1 and then b3 in one task, so a's catch-up runs first.
+      // At rest, kills a1 and then b3 in one task.
       window.__killBoth = async () => {
         while (ScrollTrigger.isScrolling()) await frames();
 

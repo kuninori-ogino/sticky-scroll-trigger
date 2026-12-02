@@ -4353,26 +4353,29 @@ interface TwoInstanceKillWindow {
 }
 
 // b2 freezes over 2600-3600. Without a1's dwell above and b3's inside it, it runs 2400-3200, so a
-// scroll 850 or 950 into it keeps the 800 it has and lands at its end. a's catch-up scrolls up
-// by a1's 200 first, and b's windows are still where they were measured.
-for (const noAnchor of [false, true]) {
-  for (const y of [3450, 3550]) {
-    test(`a kill in each of two instances in one task keeps the lower one's progress (scroll ${y}, scroll anchoring ${noAnchor ? 'off' : 'on'})`, async ({ page }) => {
-      await page.goto(`/fixtures/twoInstanceKill.html${noAnchor ? '?noanchor' : ''}`);
-      await page.waitForFunction(() => (window as never as TwoInstanceKillWindow).__ready);
+// scroll 850 or 950 into it keeps the 800 it has and lands at its end. The first layer handler in
+// GSAP's refresh runs the other instance's catch-up before its own: b's in ab, before anything
+// above it moves, and a's in ba, which scrolls up by a1's 200 under b's stale windows.
+for (const order of ['ab', 'ba']) {
+  for (const noAnchor of [false, true]) {
+    for (const y of [3450, 3550]) {
+      test(`a kill in each of two instances in one task keeps the lower one's progress (${order}, scroll ${y}, scroll anchoring ${noAnchor ? 'off' : 'on'})`, async ({ page }) => {
+        await page.goto(`/fixtures/twoInstanceKill.html?order=${order}${noAnchor ? '&noanchor' : ''}`);
+        await page.waitForFunction(() => (window as never as TwoInstanceKillWindow).__ready);
 
-      expect(await page.evaluate(() => (window as never as TwoInstanceKillWindow).__windows()))
-        .toEqual([[2000, 2200], [2600, 3600], [4000, 4200]]);
+        expect(await page.evaluate(() => (window as never as TwoInstanceKillWindow).__windows()))
+          .toEqual([[2000, 2200], [2600, 3600], [4000, 4200]]);
 
-      await page.evaluate((top) => window.scrollTo(0, top), y);
+        await page.evaluate((top) => window.scrollTo(0, top), y);
 
-      const result = await page.evaluate(
-        () => (window as never as TwoInstanceKillWindow).__killBoth(),
-      );
+        const result = await page.evaluate(
+          () => (window as never as TwoInstanceKillWindow).__killBoth(),
+        );
 
-      expect(result.windows.slice(0, 2)).toEqual([[1800, 2000], [2400, 3200]]);
-      expect(result.scrollY).toBeCloseTo(3200, 0);
-    });
+        expect(result.windows.slice(0, 2)).toEqual([[1800, 2000], [2400, 3200]]);
+        expect(result.scrollY).toBeCloseTo(3200, 0);
+      });
+    }
   }
 }
 
