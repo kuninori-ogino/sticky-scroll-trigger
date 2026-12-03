@@ -821,16 +821,18 @@ export const takeGsapRefreshRestore = (): (() => void) | null => {
   return restoreAfterGsapMeasure;
 };
 
-// For a measurement that scrolls to 0 as GSAP's refresh does: what sits past its freeze goes to
-// where it sits there, and nothing goes sticky.
-export const dormancyAtScrollZero = (): void => {
+// For a measurement at scroll 0, as GSAP's refresh makes: what sits past its freeze goes to its
+// state for 0, stuck there if its range reaches 0. `skip` stays as it is: a read at 0 puts those
+// wrappers back as they were, with no scroll back to write the table again, so a state written
+// for them would leave the table out of step with the DOM.
+export const dormancyAtScrollZero = (skip: ReadonlySet<HTMLElement> = new Set()): void => {
   records.forEach((record) => {
-    if (record.state === 'after') applyState(record, 'before');
+    if (record.state === 'after' && !skip.has(record.el)) applyState(record, stateAt(record, 0));
   });
 };
 
-// What the table has moved down past its freeze: off its place at scroll 0, where it sits at the
-// top of its travel.
+// What the table has moved down past its freeze: at scroll 0 it may sit elsewhere, at the top of
+// its travel or stuck.
 export const movedPastFreeze = (): ReadonlySet<HTMLElement> =>
   new Set(records.filter((record) => record.state === 'after' && record.travel > 0)
     .map((record) => record.el));

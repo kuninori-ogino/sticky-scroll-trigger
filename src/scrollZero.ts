@@ -56,8 +56,8 @@ export const scrollBackTo = (top: number): void => {
 
 // Measures at 0 as GSAP's refresh does, returning the way back: to where it was, or where a kill's
 // catch-up moved scrollZeroReturn to keep the content. Nothing is painted in between. Dormancy's
-// table goes to its state for 0 too, without making anything sticky. Inside another one, the way
-// back is to 0, and the outer one keeps its own.
+// table goes to its state for 0 too, stuck there if its range reaches 0. Inside another one, the
+// way back is to 0, and the outer one keeps its own.
 export const enterScrollZero = (cls: ScrollTriggerClass | null): (() => void) => {
   if (scrollZeroReturn !== null) {
     scrollBackTo(0);

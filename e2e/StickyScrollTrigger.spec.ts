@@ -777,39 +777,45 @@ test('a refresh() that reads inside another instance\'s deep nesting stays quick
   }
 });
 
-test('a read at rest inside another instance\'s wrappers moved past their freeze matches the one at scroll 0', async ({ page }) => {
+test('a read inside another instance\'s wrappers moved past their freeze, at rest or just after a jump to the top, matches the one at scroll 0', async ({ page }) => {
   await page.goto('/fixtures/measurePastDormant.html');
   await page.waitForFunction(() => (window as never as { __ready?: boolean }).__ready === true);
 
   type FixtureWindow = Window & {
-    __readAt: (scroll: number) => Promise<{ read: number; moved: number }>;
+    __readAt: (scroll: number, jump: boolean) => Promise<{ read: number; moved: number }>;
   };
 
-  const readAt = (y: number) => page.evaluate(
-    (scroll) => (window as never as FixtureWindow).__readAt(scroll),
-    y,
+  const readAt = (y: number, jump = false) => page.evaluate(
+    ([scroll, toTop]) => (window as never as FixtureWindow).__readAt(scroll, toTop),
+    [y, jump] as const,
   );
   const atTop = await readAt(0);
   const below = await readAt(6000);
 
   expect(below.moved).toBe(8);
   expect(below.read).toBe(atTop.read);
+
+  // At the top already, with the table still as it was far below.
+  expect(await readAt(6000, true)).toEqual({ read: atTop.read, moved: 8 });
 });
 
 // GSAP's refreshInit dispatch reaches A's layer handler before B's table starts its own phase.
-test('a GSAP refresh far below another instance created later measures what ends inside it as at scroll 0', async ({ page }) => {
+test('a GSAP refresh far below another instance created later, or just after a jump from there to the top, measures what ends inside it as at scroll 0', async ({ page }) => {
   await page.goto('/fixtures/measurePastDormant.html?order=ab');
   await page.waitForFunction(() => (window as never as { __ready?: boolean }).__ready === true);
 
-  type FixtureWindow = Window & { __coverEndAt: (scroll: number) => Promise<number> };
+  type FixtureWindow = Window & {
+    __coverEndAt: (scroll: number, jump: boolean) => Promise<number>;
+  };
 
-  const coverEndAt = (y: number) => page.evaluate(
-    (scroll) => (window as never as FixtureWindow).__coverEndAt(scroll),
-    y,
+  const coverEndAt = (y: number, jump = false) => page.evaluate(
+    ([scroll, toTop]) => (window as never as FixtureWindow).__coverEndAt(scroll, toTop),
+    [y, jump] as const,
   );
   const atTop = await coverEndAt(0);
 
   expect(await coverEndAt(6000)).toBe(atTop);
+  expect(await coverEndAt(6000, true)).toBe(atTop);
 });
 
 test('measurements taken while another instance or the page holds them stuck match the ones taken at scroll 0', async ({ page }) => {
@@ -915,6 +921,85 @@ for (const shape of ['top', 'bottom', 'fraction', 'contents', 'pin']) {
     }
   });
 }
+
+// A refresh at the top read another instance's layer stuck at 0 as unstuck, unlike one from below
+// and GSAP; a resolved trigger's start read it unstuck after every refresh. With that layer's
+// dormancy on, it was laid out unstuck at 0 on a refresh from below or after a jump to the top too.
+for (const bmode of ['auto', 'always']) {
+  test(`what ends or starts inside another instance's layer stuck at scroll 0 lands where GSAP measures it (nestedStickyOptimization ${bmode})`, async ({ page }) => {
+    type Read = {
+      cover: number;
+      read: number;
+      release: number | null;
+      resolved: number;
+      gsap: number;
+    };
+
+    type FixtureWindow = Window & {
+      __ready?: boolean;
+      __stuckAtZero: () => Promise<boolean>;
+      __refreshAt: (scroll: number, kind: 'own' | 'gsap', jump: boolean) => Promise<Read>;
+    };
+
+    await page.goto(`/fixtures/stuckLayerAtScrollZero.html?bmode=${bmode}`);
+    await page.waitForFunction(() => (window as never as FixtureWindow).__ready === true);
+
+    const stuckAtZero = await page.evaluate(
+      () => (window as never as FixtureWindow).__stuckAtZero(),
+    );
+
+    expect(stuckAtZero).toBe(true);
+
+    const cases = [
+      [0, 'own', false],
+      [100, 'own', false],
+      [3000, 'own', false],
+      [0, 'gsap', false],
+      [100, 'gsap', false],
+      [3000, 'gsap', false],
+      [3000, 'own', true],
+      [3000, 'gsap', true],
+    ] as const;
+
+    for (const [y, kind, jump] of cases) {
+      const { gsap, ...read } = await page.evaluate(
+        ([scroll, refresh, toTop]) => (window as never as FixtureWindow)
+          .__refreshAt(scroll, refresh, toTop),
+        [y, kind, jump] as const,
+      );
+
+      expect(read, `${kind} refresh ${jump ? 'on a jump from' : 'at'} ${y}`).toEqual({
+        cover: gsap,
+        read: gsap,
+        release: gsap,
+        resolved: gsap,
+      });
+    }
+  });
+}
+
+// The read holds the instance's own wrapper unstuck and puts it back, so a table state written for
+// it meanwhile would leave it off its place until its state changed.
+test('an instance\'s own wrapper stuck at scroll 0 is stuck again after a read just after a jump to the top', async ({ page }) => {
+  type Own = { read: number; position: string; top: number };
+
+  type FixtureWindow = Window & {
+    __ready?: boolean;
+    __ownReadAfterJump: (scroll: number) => Promise<Own>;
+  };
+
+  await page.goto('/fixtures/stuckLayerAtScrollZero.html');
+  await page.waitForFunction(() => (window as never as FixtureWindow).__ready === true);
+
+  const ownReadAfterJump = (y: number) => page.evaluate(
+    (scroll) => (window as never as FixtureWindow).__ownReadAfterJump(scroll),
+    y,
+  );
+  const atTop = await ownReadAfterJump(0);
+
+  expect(atTop.position).toBe('sticky');
+  expect(await ownReadAfterJump(3000)).toEqual(atTop);
+});
 
 // measureViewportHeight follows the same technique GSAP itself uses to dodge resizes caused
 // by a mobile browser's address bar showing/hiding:

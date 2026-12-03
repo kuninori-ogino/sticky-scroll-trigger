@@ -77,10 +77,13 @@
         while (ScrollTrigger.isScrolling()) await new Promise((resolve) => setTimeout(resolve, 50));
       };
 
-      // A's read of #target at rest at `y`, and how many of the elements around it B's table has
-      // moved past their freeze.
-      window.__readAt = async (y) => {
+      // A's read of #target at rest at `y`, or right after a jump from there to the top (before B's
+      // table sees the scroll), and how many elements around it B's table has moved past their
+      // freeze.
+      window.__readAt = async (y, jump = false) => {
         await atRest(y);
+
+        if (jump) window.scrollTo(0, 0);
 
         let moved = 0;
 
@@ -90,9 +93,13 @@
 
         return { read: Math.round(a.resolveScrollPosition(target, 'top top')), moved };
       };
-      // The end GSAP gives the cover after a refresh of its own at rest at `y`.
-      window.__coverEndAt = async (y) => {
+      // The end GSAP gives the cover after a refresh of its own at rest at `y`, or in the task of a
+      // jump from there to the top.
+      window.__coverEndAt = async (y, jump = false) => {
         await atRest(y);
+
+        if (jump) window.scrollTo(0, 0);
+
         ScrollTrigger.refresh();
 
         return Math.round(cover.end);

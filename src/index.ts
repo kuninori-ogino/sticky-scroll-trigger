@@ -34,6 +34,7 @@ import {
 import type { FittedPins, InlinePosition, PinOffsets } from './dom';
 import {
   clearDormancy,
+  dormancyAtScrollZero,
   isWebKit,
   rebuildDormancy,
   registerDormancyClient,
@@ -1081,8 +1082,8 @@ export default class StickyScrollTrigger {
     return true;
   }
 
-  // Snapshots and resets every Scene/Cover wrapper's sticky state, returning a function that puts
-  // it back. Callers must call that function before they return.
+  // Snapshots and resets this instance's Scene/Cover wrappers' sticky state, returning a function
+  // that puts it back. Callers must call that function before they return.
   //
   // A wrapper that's currently stuck (the page is scrolled into its freeze window when this runs)
   // shifts documentTop for everything nested inside it, by however far scroll has advanced past
@@ -1112,7 +1113,9 @@ export default class StickyScrollTrigger {
   // Puts what besides `self`'s wrappers and pins can be stuck around the elements in `from` where
   // GSAP measures it, returning the way back. The page's sticky elements and the pins are the
   // author's, so instead of writing to them the read goes to scroll 0 and back, unless the page is
-  // scrolling, which the trip would stop; then only the other instances' wrappers are reset.
+  // scrolling, which the trip would stop; then only the other instances' wrappers are reset. At 0
+  // it all sits there already, but for what dormancy still has past its freeze right after a jump
+  // to the top, which goes to its state for 0.
   static #resetStickyAround(
     self: StickyScrollTrigger | null,
     from: readonly HTMLElement[],
@@ -1129,13 +1132,19 @@ export default class StickyScrollTrigger {
     // gsapScrollToZero).
     if (refreshing && isGsapAtZero()) return gsapScrollToZero(cls);
 
+    const own = () => new Set(self ? self.#ownedStickyElements() : []);
+
+    if (window.scrollY === 0) {
+      dormancyAtScrollZero(own());
+
+      return () => {};
+    }
+
     // A kill's catch-up in a layer handler reads at the scroll it keeps, ahead of the measurement.
     const catchingUp = refreshing && inLayerHandler();
 
-    if (!catchingUp && !isPageScrolling(cls) && window.scrollY !== 0) {
-      const own = new Set(self ? self.#ownedStickyElements() : []);
-
-      return mayBeStuckAround(from, own) ? enterScrollZero(cls) : () => {};
+    if (!catchingUp && !isPageScrolling(cls)) {
+      return mayBeStuckAround(from, own()) ? enterScrollZero(cls) : () => {};
     }
 
     const restores = [...armedInstances]
@@ -2062,7 +2071,7 @@ export default class StickyScrollTrigger {
       this.#outermostContainer,
       (targets) => {
         // A pin's start or end function can add a target after phase 1. It's measured the way
-        // resolveScrollPosition measures its element, with every wrapper's sticky state reset.
+        // resolveScrollPosition measures its element.
         const late = targets.filter((target) => !tops.has(target));
 
         if (late.length) {

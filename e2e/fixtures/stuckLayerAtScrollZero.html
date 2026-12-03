@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>stuckLayerAtScrollZero fixture</title>
+    <style>
+      body {
+        margin: 0;
+      }
+      .rootA section {
+        height: 50px;
+      }
+      .rootB section {
+        height: 300px;
+      }
+      .x {
+        margin-top: 100px;
+        height: 10px;
+      }
+      .tail {
+        height: 6000px;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- B's cover window starts before scroll 0 (a 300px trigger near the top, 'bottom bottom'),
+         so its wrapper is stuck at 0 already, where GSAP measures. A's cover and pin end on .x
+         inside it, A's resolved trigger starts on it, and gx is GSAP's own trigger on .x. A runs
+         nested-sticky dormancy, so right after a jump to the top its table is still as it was
+         below; ?bmode=always does the same for B, whose stuck wrapper is then past its freeze. -->
+    <div class="rootA"><section class="abase"></section><section class="acover"></section><section class="apin"></section></div>
+    <div class="rootB"><section class="base"><div class="x"></div></section><section class="cover"></section></div>
+    <div class="tail"></div>
+
+    <script type="module">
+      import gsap from 'gsap';
+      import { ScrollTrigger } from 'gsap/ScrollTrigger';
+      import StickyScrollTrigger from '../../src/index.ts';
+
+      gsap.registerPlugin(ScrollTrigger);
+
+      const params = new URLSearchParams(location.search);
+      const b = new StickyScrollTrigger('.rootB', {
+        nestedStickyOptimization: params.get('bmode') ?? 'auto',
+      });
+
+      ScrollTrigger.create(b.createOverlapScroll({ trigger: '.base', cover: '.cover' }));
+
+      const a = new StickyScrollTrigger('.rootA', { nestedStickyOptimization: 'always' });
+      const cover = ScrollTrigger.create(a.createOverlapScroll({
+        trigger: '.abase',
+        cover: '.acover',
+        endTrigger: '.x',
+        end: 'top top',
+      }));
+
+      ScrollTrigger.create(a.createStickyPin({ trigger: '.apin', endTrigger: '.x', end: 'top top' }));
+
+      const resolved = ScrollTrigger.create(a.createResolvedTrigger({
+        trigger: '.x',
+        start: 'top top',
+        end: '+=100',
+      }));
+      const gx = ScrollTrigger.create({ trigger: '.x', start: 'top top' });
+
+      ScrollTrigger.refresh();
+
+      const pin = document.querySelector('.apin');
+      const base = document.querySelector('.base');
+      const atRest = async (y) => {
+        window.scrollTo(0, y);
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+
+        while (ScrollTrigger.isScrolling()) await new Promise((resolve) => setTimeout(resolve, 50));
+      };
+
+      // After a refresh() (own) or ScrollTrigger.refresh() (gsap) at rest at `y`, or in the task of a
+      // jump from there to the top: A's cover end, A's read of .x, where A's pin lets go, A's
+      // resolved start and GSAP's start on .x, both as GSAP's last refresh left them.
+      window.__refreshAt = async (y, kind, jump) => {
+        await atRest(y);
+
+        if (jump) window.scrollTo(0, 0);
+
+        if (kind === 'own') a.refresh();
+        else ScrollTrigger.refresh();
+
+        const read = Math.round(a.resolveScrollPosition('.x', 'top top'));
+        let release = null;
+
+        for (let scroll = 0; scroll <= 600; scroll += 1) {
+          window.scrollTo(0, scroll);
+
+          if (Math.abs(pin.getBoundingClientRect().top) < 0.5) release = scroll;
+        }
+
+        return {
+          cover: Math.round(cover.vars.end()),
+          read,
+          release,
+          resolved: Math.round(resolved.start),
+          gsap: Math.round(gx.start),
+        };
+      };
+      // A jump from `y` to the top and A's own read of its trigger, in one task: the trigger's
+      // wrapper, which A's read holds unstuck, comes back as the table puts it for 0 once the
+      // scroll event is in.
+      window.__ownReadAfterJump = async (y) => {
+        await atRest(y);
+        window.scrollTo(0, 0);
+
+        const read = Math.round(a.resolveScrollPosition('.abase', 'top top'));
+
+        for (let frame = 0; frame < 3; frame += 1) {
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+        }
+
+        const wrapper = document.querySelector('.abase').parentElement;
+
+        return {
+          read,
+          position: getComputedStyle(wrapper).position,
+          top: Math.round(wrapper.getBoundingClientRect().top),
+        };
+      };
+      // Whether B's trigger sits below its place in B's container at scroll 0.
+      window.__stuckAtZero = async () => {
+        await atRest(0);
+
+        return base.getBoundingClientRect().top > document.querySelector('.rootB').getBoundingClientRect().top + 1;
+      };
+      window.__ready = true;
+    </script>
+  </body>
+</html>

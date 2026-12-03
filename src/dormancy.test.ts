@@ -133,12 +133,12 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-// One owned sticky element, stuck from 2000 to 2500 (500px of travel in its parent). The buffer is
-// the viewport height, 600, since a single level never exceeds the chain limit.
-const setupSingle = () => {
+// One owned sticky element with 500px of travel in its parent, stuck from `top` (2000 by default).
+// The buffer is the viewport height, 600, since a single level never exceeds the chain limit.
+const setupSingle = (top = 2000) => {
   document.body.innerHTML = '<div id="parent"><div id="el" style="position: sticky; top: 0px"></div></div>';
-  place(byId('parent'), 2000, 600);
-  place(byId('el'), 2000, 100);
+  place(byId('parent'), top, 600);
+  place(byId('el'), top, 100);
 
   return byId('el');
 };
@@ -1099,19 +1099,52 @@ describe('a measurement at scroll 0', () => {
     expect([...movedPastFreeze()]).toEqual([]);
   });
 
-  // Stuck at 0 is the state for 0, but making it sticky is the layout the table avoids.
-  it('makes nothing sticky', () => {
-    document.body.innerHTML = '<div id="parent"><div id="el" style="position: sticky; top: 0px"></div></div>';
-    place(byId('parent'), 0, 600);
-    place(byId('el'), 0, 100);
+  // Stuck at 0 is the state for 0, where GSAP measures it.
+  it('sticks again what is stuck at 0, and puts it back below', () => {
+    const el = setupSingle(0);
 
-    const el = byId('el');
+    addClient([el]);
+    scroll = 3500;
+    rebuildDormancy(gsap);
+    expect(el.style.position).toBe('relative');
+
+    dormancyAtScrollZero();
+    expect(el.style.cssText).toBe('position: sticky; top: 0px;');
+    expect([...movedPastFreeze()]).toEqual([]);
+
+    dormancyAfterScrollZero(3500);
+    expect(el.style.cssText).toBe('position: relative; top: 500px; z-index: 0; will-change: opacity;');
+  });
+
+  // Its range ended above the top, so it sits at the end of its travel at 0 as well.
+  it('keeps what is past its freeze at 0 too at the end of its travel', () => {
+    const el = setupSingle(-2000);
 
     addClient([el]);
     scroll = 3500;
     rebuildDormancy(gsap);
     dormancyAtScrollZero();
-    expect(el.style.position).toBe('relative');
+    expect(el.style.cssText).toBe('position: relative; top: 500px; z-index: 0; will-change: opacity;');
+  });
+
+  // A read holding a wrapper unstuck itself leaves it to the table's next update, so the DOM it
+  // restores and the table agree.
+  it('leaves the elements it is told to skip past their freeze', () => {
+    document.body.innerHTML = `
+      <div id="parentA"><div id="a" style="position: sticky; top: 0px"></div></div>
+      <div id="parentB"><div id="b" style="position: sticky; top: 0px"></div></div>`;
+    place(byId('parentA'), 0, 600);
+    place(byId('a'), 0, 100);
+    place(byId('parentB'), 0, 600);
+    place(byId('b'), 0, 100);
+
+    addClient([byId('a'), byId('b')]);
+    scroll = 3500;
+    rebuildDormancy(gsap);
+    dormancyAtScrollZero(new Set([byId('a')]));
+    expect(byId('a').style.position).toBe('relative');
+    expect(byId('b').style.position).toBe('sticky');
+    expect([...movedPastFreeze()]).toEqual([byId('a')]);
   });
 });
 

@@ -1999,8 +1999,9 @@ describe('measuring at scroll 0', () => {
   });
 
   // A trip to 0 would stop the user's scroll, so only the other instance's wrappers, the library's
-  // own, are reset; a pin is the author's element and stays as it is.
-  it('doesn\'t scroll while the page scrolls, and resets only another instance\'s wrappers', async () => {
+  // own, are reset; a pin is the author's element and stays as it is. At 0 nothing is: GSAP
+  // measures a wrapper stuck there as stuck too.
+  it('doesn\'t scroll while the page scrolls, and resets only another instance\'s wrappers away from 0', async () => {
     document.body.innerHTML = `
       <div class="root"><section class="scene"></section></div>
       <div class="otherRoot">
@@ -2042,6 +2043,16 @@ describe('measuring at scroll 0', () => {
     expect(scrolls).toEqual([]);
     expect(pinStyles).toEqual(['sticky']);
     expect(wrapper.style.position).toBe('sticky');
+
+    scroll = 0;
+
+    expect(controller.resolveScrollPosition(query('.inPin'), 'top top')).toBe(400);
+
+    Cls.scrolling = false;
+
+    expect(controller.resolveScrollPosition(query('.inPin'), 'top top')).toBe(400);
+    expect(scrolls).toEqual([]);
+    expect(pinStyles).toEqual(['sticky', 'sticky', 'sticky']);
   });
 
   it('refresh() measures at 0 and scrolls back', () => {
@@ -5872,6 +5883,41 @@ describe('nestedStickyOptimization', () => {
 
     expect(uncaught).toEqual([new Error('table')]);
     vi.mocked(document.querySelectorAll).mockRestore();
+    other.destroy();
+    controller.destroy();
+  });
+
+  // Right after a jump to the top, before the scroll event, the table still holds the state from
+  // below. A read there puts another instance's wrapper in its state for 0, as GSAP measures it,
+  // and leaves its own, which it puts back itself.
+  it('puts another instance\'s wrapper past its freeze to its state for 0 for a read just after a jump to the top', () => {
+    document.body.innerHTML = `
+      <div class="root"><section class="scene"></section></div>
+      <div class="other"><section class="otherScene"></section></div>
+    `;
+
+    const controller = new StickyScrollTrigger(query('.root'), { nestedStickyOptimization: 'always' });
+    const other = new StickyScrollTrigger(query('.other'), { nestedStickyOptimization: 'always' });
+    const vars = [
+      controller.createStickyTrigger({ trigger: query('.scene'), end: '+=100' }),
+      other.createStickyTrigger({ trigger: query('.otherScene'), end: '+=100' }),
+    ];
+
+    vars.forEach((layer) => layer.onRefreshInit?.(fakeSelf));
+    scroll = 5000;
+    window.dispatchEvent(new Event('scroll'));
+
+    const wrapper = query('.root').parentElement!;
+    const otherWrapper = query('.other').parentElement!;
+
+    expect([wrapper.style.position, otherWrapper.style.position]).toEqual(['relative', 'relative']);
+
+    scroll = 0;
+    controller.resolveScrollPosition(query('.otherScene'), 'top top');
+    expect([wrapper.style.position, otherWrapper.style.position]).toEqual(['relative', 'sticky']);
+
+    window.dispatchEvent(new Event('scroll'));
+    expect(wrapper.style.position).toBe('sticky');
     other.destroy();
     controller.destroy();
   });
