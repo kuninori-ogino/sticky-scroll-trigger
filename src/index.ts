@@ -1097,17 +1097,16 @@ export default class StickyScrollTrigger {
     return stripStickyPositions(this.#builtWrappers());
   }
 
-  // Snapshots and resets every wrapped pin's own sticky state, returning a function that puts it
-  // back. A stuck pin shifts documentTop for its trigger and everything inside it, as a stuck
-  // wrapper does (see #resetSceneCoverStickyState). Only one with an inline sticky can be stuck;
-  // skipping the rest keeps a page rule's !important position, and a refresh()'s hold for a start
-  // or end function's read.
-  #resetPinStickyState(): () => void {
-    const restores = this.#pinLayers
-      .filter(({ inner, trigger }) => inner && trigger.style.position === 'sticky')
-      .map((layer) => stripStickyPositions([layer.trigger]));
-
-    return () => restores.forEach((restore) => restore());
+  // Snapshots and resets every wrapped pin's own sticky state across `instances`, returning a
+  // function that puts it back. A stuck pin shifts documentTop for its trigger and everything
+  // inside it, as a stuck wrapper does (see #resetSceneCoverStickyState). Only one with an inline
+  // sticky can be stuck; skipping the rest keeps a page rule's !important position, and a
+  // refresh()'s hold for a start or end function's read. One strip saves every pin before
+  // resetting any, so one listed twice (from getScrollTop, say) goes back as it was.
+  static #resetPinStickyState(instances: readonly StickyScrollTrigger[]): () => void {
+    return stripStickyPositions(instances
+      .flatMap((instance) => instance.#wrappedPinTriggers())
+      .filter((trigger) => trigger.style.position === 'sticky'));
   }
 
   // Puts what besides `self`'s wrappers and pins can be stuck around the elements in `from` where
@@ -1147,18 +1146,19 @@ export default class StickyScrollTrigger {
       return mayBeStuckAround(from, own()) ? enterScrollZero(cls) : () => {};
     }
 
+    // Each instance appears once and strips only its own wrappers, so no restores overlap.
     const restores = [...armedInstances]
       .filter((instance) => instance !== self)
       .map((instance) => instance.#resetSceneCoverStickyState());
 
-    return () => restores.reverse().forEach((restore) => restore());
+    return () => restores.forEach((restore) => restore());
   }
 
   // All three resets above, for a measurement of the elements in `from`, which can be anywhere on
   // the page.
   #resetStickyState(from: readonly HTMLElement[]): () => void {
     const restoreSceneCoverStickyState = this.#resetSceneCoverStickyState();
-    const restorePinStickyState = this.#resetPinStickyState();
+    const restorePinStickyState = StickyScrollTrigger.#resetPinStickyState([this]);
     // Its scroll read sees this instance's own unstuck.
     const restoreOtherStickyState = StickyScrollTrigger.#resetStickyAround(this, from);
 
@@ -2673,7 +2673,7 @@ export default class StickyScrollTrigger {
 
     // A pin can sit outside its own container, and element may be one or sit inside one, or sit
     // inside a sticky element of the page's own.
-    const restores = instances.map((instance) => instance.#resetPinStickyState());
+    const restorePinStickyState = StickyScrollTrigger.#resetPinStickyState(instances);
 
     try {
       return readThenRestore(
@@ -2681,9 +2681,7 @@ export default class StickyScrollTrigger {
         () => documentTop(element),
       );
     } finally {
-      // Last in, first out. An instance listed twice skips its pins the second time: stripped,
-      // they aren't sticky.
-      restores.reverse().forEach((restore) => restore());
+      restorePinStickyState();
     }
   }
 
