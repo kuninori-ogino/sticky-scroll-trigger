@@ -466,7 +466,7 @@ A killed `createOverlapScroll` layer's wrapper, which holds `trigger` and every 
 
 If surviving layers' freeze windows change after kill, GSAP's cached `start`/`end` values are synced internally.
 
-A kill keeps the content on screen where it is: the scroll position takes up the dwell that comes out. `kill(false)` and `once: true` remove a layer the same way `kill()` does, so GSAP's pin spacer isn't left behind and scrolling back up shows no gap where the dwell was.
+A kill keeps the content on screen where it is: the scroll position takes up the dwell that comes out. After the instance's last kill, or any of its kills in a `gsap.matchMedia()` switch, a layer or pin registered on the same shared container in that task (the next breakpoint's setup, say) keeps the scroll where GSAP leaves it instead, as with GSAP's own pins: the content moves by the dwell that changed above it. `kill(false)` and `once: true` remove a layer the same way `kill()` does, so GSAP's pin spacer isn't left behind and scrolling back up shows no gap where the dwell was.
 
 ### `destroy()`
 

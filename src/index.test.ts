@@ -7571,15 +7571,9 @@ describe('a kill followed by a GSAP refresh in the same task', () => {
   });
 
   // gsap.matchMedia reverts the old setup, runs the next one, then refreshes GSAP, all in one task.
-  describe('a last kill\'s keep taken over by the next registration', () => {
-    beforeEach(() => {
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    });
-
-    afterEach(() => {
-      vi.useRealTimers();
-    });
-
+  // The next setup's dwell isn't in the last kill's windows, so that keep goes and GSAP's scroll
+  // number stays, as with GSAP's own pins.
+  describe('a registration after the last kill in the task', () => {
     // Each layer refreshes in GSAP's refresh from its onRefreshInit, as GSAP calls it.
     const registerNext = (
       Cls: ReturnType<typeof makeClass>['Cls'],
@@ -7596,7 +7590,7 @@ describe('a kill followed by a GSAP refresh in the same task', () => {
       return controller;
     };
 
-    it('keeps the content under the next setup\'s windows in GSAP\'s refresh', () => {
+    it('keeps GSAP\'s scroll number for a new instance in GSAP\'s refresh', () => {
       const scroller = { rec: 2500 };
       const { Cls, gsapRefresh } = makeClass(scroller);
       const { vars, self } = setupScenes(Cls);
@@ -7609,13 +7603,13 @@ describe('a kill followed by a GSAP refresh in the same task', () => {
       gsapRefresh();
 
       // The measurement's own trip to 0 comes back to the record.
-      expect(scroller.rec).toBe(2400);
-      expect(scrollTops(scrollTo)).toEqual([0, 2400]);
+      expect(scroller.rec).toBe(2500);
+      expect(scrollTops(scrollTo)).toEqual([0, 2500]);
       next.destroy();
     });
 
     // A gsap.context revert and re-run, with no refresh of the page's own.
-    it('keeps the content in the GSAP refresh the deferred step calls', async () => {
+    it('keeps GSAP\'s scroll number in the GSAP refresh the deferred step calls', async () => {
       const scroller = { rec: 0 };
       const { Cls, gsapRefresh } = makeClass(scroller);
       const { vars, self } = setupScenes(Cls);
@@ -7634,244 +7628,31 @@ describe('a kill followed by a GSAP refresh in the same task', () => {
       await flushMicrotasks();
 
       expect(Cls.refresh).toHaveBeenCalledTimes(1);
-      expect(window.scrollY).toBe(2400);
+      expect(window.scrollY).toBe(2500);
       next.destroy();
     });
 
-    // A refresh() of the page's own inside a later GSAP refresh in the task keeps GSAP's record.
-    it('keeps the content in one refresh() only', () => {
-      const scroller = { rec: 2500 };
-      const { Cls, gsapRefresh } = makeClass(scroller);
-      const { vars, self } = setupScenes(Cls);
-
-      followScrollTo(2500);
-      vars.forEach((layerVars) => layerVars.onKill?.(self));
-
-      const next = registerNext(Cls, self, ['+=200']);
-
-      gsapRefresh();
-      window.scrollTo({ top: 3000, behavior: 'instant' });
-      scroller.rec = 3000;
-      Cls.isRefreshing = true;
-      next.refresh();
-      Cls.isRefreshing = false;
-
-      expect(scroller.rec).toBe(3000);
-      next.destroy();
-    });
-
-    it('leaves GSAP\'s record alone when the same setup runs again', () => {
+    it.each([
+      ['a new instance', false],
+      ['the same instance registered again', true],
+    ])('keeps GSAP\'s scroll number for %s mid-scroll', async (_, same) => {
       const scroller = { rec: 2500 };
       const { Cls, gsapRefresh } = makeClass(scroller);
       const { controller, vars, self } = setupScenes(Cls);
-
-      followScrollTo(2500);
-      vars.forEach((layerVars) => layerVars.onKill?.(self));
-      registerNext(Cls, self, ['+=100', '+=100', '+=100'], controller);
-      gsapRefresh();
-
-      expect(scroller.rec).toBe(2500);
-      controller.destroy();
-    });
-
-    it('drops the keep once the task is over', async () => {
-      const scroller = { rec: 2500 };
-      const { Cls, gsapRefresh } = makeClass(scroller);
-      const { vars, self } = setupScenes(Cls);
-
-      followScrollTo(2500);
-      vars.forEach((layerVars) => layerVars.onKill?.(self));
-
-      const next = registerNext(Cls, self, ['+=200']);
-
-      await flushMicrotasks();
-      vi.advanceTimersByTime(0);
-      gsapRefresh();
-
-      expect(scroller.rec).toBe(2500);
-      next.destroy();
-    });
-
-    // Which content to keep is unclear.
-    it('keeps nothing for a registration over two last kills\' containers', () => {
-      const scroller = { rec: 2500 };
-      const { Cls, gsapRefresh } = makeClass(scroller);
-      const self = Object.create(Cls.prototype) as ScrollTrigger;
-
-      document.body.innerHTML = `
-        <div class="root">
-          <div class="a"><section class="s1"></section></div>
-          <div class="b"><section class="s2"></section></div>
-        </div>`;
-
-      const killed = ['.a', '.b'].map((root, index) => {
-        const controller = new StickyScrollTrigger(query(root));
-        const layerVars = controller.createStickyTrigger({
-          trigger: query(`.s${index + 1}`),
-          end: '+=100',
-        });
-
-        controller.refresh();
-
-        return layerVars;
-      });
-
-      followScrollTo(2500);
-      killed.forEach((layerVars) => layerVars.onKill?.(self));
-
-      const next = registerNext(Cls, self, ['+=200']);
-
-      gsapRefresh();
-
-      expect(scroller.rec).toBe(2500);
-      next.destroy();
-    });
-
-    // Each adds its own dwell to where the other left the content.
-    it('keeps the content under both instances taking over the same last kill', () => {
-      const scroller = { rec: 2500 };
-      const { Cls, gsapRefresh } = makeClass(scroller);
-      const { vars, self } = setupScenes(Cls);
-
-      query('.host').insertAdjacentHTML('afterbegin', '<section class="h1"></section>');
-      followScrollTo(2500);
-      vars.forEach((layerVars) => layerVars.onKill?.(self));
-
-      const around = new StickyScrollTrigger(query('.host'));
-      const aroundVars = around.createStickyTrigger({ trigger: query('.h1'), end: '+=100' });
-
-      Cls.addEventListener('refreshInit', () => aroundVars.onRefreshInit?.(self));
-
-      const next = registerNext(Cls, self, ['+=50']);
-
-      gsapRefresh();
-
-      expect(livePaddings()).toHaveLength(2);
-      expect(scroller.rec).toBe(2350);
-      next.destroy();
-      around.destroy();
-    });
-
-    it('keeps the content only in GSAP\'s record for a new instance mid-scroll', async () => {
-      const scroller = { rec: 2500 };
-      const { Cls, gsapRefresh } = makeClass(scroller);
-      const { vars, self } = setupScenes(Cls);
       const scrollTo = followScrollTo(2500);
 
       Cls.scrolling = true;
       vars.forEach((layerVars) => layerVars.onKill?.(self));
 
-      const next = registerNext(Cls, self, ['+=200']);
+      const next = registerNext(Cls, self, ['+=200'], same ? controller : undefined);
 
       gsapRefresh();
-      expect(scroller.rec).toBe(2400);
+      expect(scroller.rec).toBe(2500);
 
       // Nothing past the measurement's own trip to 0 and back to the record.
       await flushMicrotasks();
-      expect(scrollTops(scrollTo)).toEqual([0, 2400]);
+      expect(scrollTops(scrollTo)).toEqual([0, 2500]);
       next.destroy();
-    });
-
-    it('keeps the content read off the held structure for the same instance mid-scroll', () => {
-      const scroller = { rec: 2500 };
-      const { Cls, gsapRefresh } = makeClass(scroller);
-      const { controller, vars, self } = setupScenes(Cls);
-      const scrollTo = followScrollTo(2500);
-
-      Cls.scrolling = true;
-      vars.forEach((layerVars) => layerVars.onKill?.(self));
-      registerNext(Cls, self, ['+=200'], controller);
-      gsapRefresh();
-
-      // The measurement's own trip to 0 comes back to the record.
-      expect(scroller.rec).toBe(2400);
-      expect(scrollTops(scrollTo)).toEqual([0, 2400]);
-      controller.destroy();
-    });
-
-    // The first hold's keep still reads the content as it was before either rebuild.
-    it('keeps the content for the same instance held and registered again twice in a task', () => {
-      const scroller = { rec: 2500 };
-      const { Cls, gsapRefresh } = makeClass(scroller);
-      const { controller, vars, self } = setupScenes(Cls);
-
-      followScrollTo(2500);
-      Cls.scrolling = true;
-      vars.forEach((layerVars) => layerVars.onKill?.(self));
-      controller.createStickyTrigger({ trigger: query('.s1'), end: '+=200' }).onKill?.(self);
-      registerNext(Cls, self, ['+=200'], controller);
-      gsapRefresh();
-
-      expect(scroller.rec).toBe(2400);
-      controller.destroy();
-    });
-
-    it('keeps the content under a held instance and another taking over its last kill together', () => {
-      const scroller = { rec: 2500 };
-      const { Cls, gsapRefresh } = makeClass(scroller);
-      const { controller, vars, self } = setupScenes(Cls);
-
-      query('.host').insertAdjacentHTML('afterbegin', '<section class="h1"></section>');
-      followScrollTo(2500);
-      Cls.scrolling = true;
-      vars.forEach((layerVars) => layerVars.onKill?.(self));
-      registerNext(Cls, self, ['+=150'], controller);
-
-      const around = new StickyScrollTrigger(query('.host'));
-      const aroundVars = around.createStickyTrigger({ trigger: query('.h1'), end: '+=100' });
-
-      Cls.addEventListener('refreshInit', () => aroundVars.onRefreshInit?.(self));
-      gsapRefresh();
-
-      expect(livePaddings()).toHaveLength(2);
-      expect(scroller.rec).toBe(2450);
-      around.destroy();
-      controller.destroy();
-    });
-
-    // Which content to keep is unclear, as for a registration over two last kills' containers.
-    it('keeps nothing for a held instance whose registration releases another instance\'s hold', () => {
-      const scroller = { rec: 2500 };
-      const { Cls, gsapRefresh } = makeClass(scroller);
-      const { controller, vars, self } = setupScenes(Cls);
-
-      query('.host').insertAdjacentHTML('afterbegin', '<section class="h1"></section>');
-
-      const around = new StickyScrollTrigger(query('.host'));
-      const aroundVars = around.createStickyTrigger({ trigger: query('.h1'), end: '+=100' });
-
-      around.refresh();
-      followScrollTo(2500);
-      Cls.scrolling = true;
-      aroundVars.onKill?.(self);
-      vars.forEach((layerVars) => layerVars.onKill?.(self));
-      registerNext(Cls, self, ['+=200'], controller);
-      gsapRefresh();
-
-      expect(scroller.rec).toBe(2500);
-      around.destroy();
-      controller.destroy();
-    });
-
-    // A structure never built took no dwell off, as at rest.
-    it('keeps nothing for a hold that was never built', () => {
-      const scroller = { rec: 2500 };
-      const { Cls, gsapRefresh } = makeClass(scroller);
-      const self = Object.create(Cls.prototype) as ScrollTrigger;
-
-      document.body.innerHTML = '<div class="root"><section class="s1"></section></div>';
-
-      const controller = new StickyScrollTrigger(query('.root'));
-      const layerVars = controller.createStickyTrigger({ trigger: query('.s1'), end: '+=100' });
-
-      followScrollTo(2500);
-      Cls.scrolling = true;
-      layerVars.onKill?.(self);
-      registerNext(Cls, self, ['+=200'], controller);
-      gsapRefresh();
-
-      expect(scroller.rec).toBe(2500);
-      controller.destroy();
     });
 
     // The registration releases the hold inside GSAP's refresh, ahead of the batch's listener.
