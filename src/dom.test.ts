@@ -8,9 +8,7 @@ import {
   fitPinBoxes,
   insertSpacers,
   isMovingDom,
-  clearWrapperStyle,
   isLifted,
-  leaveScenePlace,
   liftAboveStickyWrapper,
   measureDocumentHeightWithoutPinRanges,
   measureDocumentMaxScroll,
@@ -136,15 +134,6 @@ const transitionOff = (el: HTMLElement) => [
   el.style.getPropertyValue('transition'),
   el.style.getPropertyPriority('transition'),
 ];
-// A wrapper's inline value and priority for a sample of what a page rule on divs could set: layout
-// (position, padding, float, margin) and paint and inheritance (clip-path, font), which stay the
-// page's.
-const GROUP_SAMPLES = ['position', 'padding', 'float', 'margin', 'clip-path', 'font'] as const;
-const NEUTRAL_SAMPLES = ['static', '0px', 'none', '0px', 'none', 'inherit'];
-const inlineSamples = (el: HTMLElement) => GROUP_SAMPLES.map((property) =>
-  `${el.style.getPropertyValue(property)} ${el.style.getPropertyPriority(property)}`.trim());
-const neutralIn = (groups: readonly boolean[]) =>
-  NEUTRAL_SAMPLES.map((value, i) => (groups[i] ? `${value} important` : ''));
 
 describe('wrapScene', () => {
   it('wraps inner in container{wrapper[inner], padding} and inserts it at the original position', () => {
@@ -215,59 +204,8 @@ describe('wrapScene', () => {
     });
   });
 
-  // A page rule on divs can't pad, size or move them. container, in inner's place, takes a rule
-  // there as inner would until another level wraps it.
-  it('writes the neutral values, !important, on every wrapper but the container in inner\'s place', () => {
-    document.body.innerHTML = '<div><div id="inner"></div></div>';
-
-    const inner = document.getElementById('inner')!;
-    const { container, wrapper, padding } = wrapScene(inner, true);
-    const placed = neutralIn([true, true, true, true, false, false]);
-
-    expect(inlineSamples(wrapper)).toEqual(placed);
-    expect(inlineSamples(padding)).toEqual(placed);
-    expect(inlineSamples(sceneSentinel(inner)!)).toEqual(placed);
-    expect(inlineSamples(container)).toEqual(neutralIn([false, false, false, false, false, false]));
-
-    leaveScenePlace(container);
-
-    expect(inlineSamples(container)).toEqual(placed);
-  });
-
   it('throws for an inner not attached to the document', () => {
     expect(() => wrapScene(document.createElement('div'), false)).toThrow(/not attached to the document/);
-  });
-});
-
-describe('clearWrapperStyle', () => {
-  it('puts a wrapper\'s neutral value back, longhands of a shorthand included', () => {
-    document.body.innerHTML = '<div><div id="inner"></div></div>';
-
-    const { wrapper, padding } = wrapScene(document.getElementById('inner')!, false);
-
-    wrapper.style.position = 'sticky';
-    wrapper.style.top = '10px';
-    padding.style.marginBottom = '16px';
-    clearWrapperStyle(wrapper, 'position');
-    clearWrapperStyle(wrapper, 'top');
-    clearWrapperStyle(padding, 'margin-bottom');
-
-    expect([wrapper, wrapper, padding].map((el, i) => {
-      const property = ['position', 'top', 'margin-bottom'][i];
-
-      return [el.style.getPropertyValue(property), el.style.getPropertyPriority(property)];
-    })).toEqual([['static', 'important'], ['auto', 'important'], ['0px', 'important']]);
-  });
-
-  it('takes off a property with no neutral value', () => {
-    document.body.innerHTML = '<div><div id="trigger"></div></div>';
-
-    const { outer } = wrapPin(document.getElementById('trigger')!);
-
-    outer.style.height = '50px';
-    clearWrapperStyle(outer, 'height');
-
-    expect(outer.style.height).toBe('');
   });
 });
 
@@ -403,23 +341,16 @@ describe('wrapPin', () => {
     expect(() => wrapPin(document.createElement('div'))).toThrow(/not attached to the document/);
   });
 
-  // outer takes a rule in trigger's place as trigger would, its padding included, but not one that
-  // makes it the box trigger sticks in or cuts trigger off where it sticks past it.
-  it('writes outer\'s overflow, columns, clip-path and mask, and nothing else of a rule\'s', () => {
+  it('writes overflow and columns on outer and inner, clip-path and mask on outer, and nothing else of a rule\'s', () => {
     document.body.innerHTML = '<div><div id="trigger"></div></div>';
 
-    const { outer } = wrapPin(document.getElementById('trigger')!);
+    const { outer, inner } = wrapPin(document.getElementById('trigger')!);
+    const written = (el: HTMLElement) => ['overflow', 'columns', 'clip-path', 'mask', 'padding']
+      .map((property) => `${el.style.getPropertyValue(property)} ${el.style.getPropertyPriority(property)}`.trim());
 
-    expect(['overflow', 'columns', 'clip-path', 'mask'].map((property) => [
-      outer.style.getPropertyValue(property),
-      outer.style.getPropertyPriority(property),
-    ])).toEqual([
-      ['visible', 'important'],
-      ['auto', 'important'],
-      ['none', 'important'],
-      ['none', 'important'],
-    ]);
-    expect(inlineSamples(outer)).toEqual(['', '', '', '', 'none important', '']);
+    expect(written(outer))
+      .toEqual(['visible important', 'auto important', 'none important', 'none important', '']);
+    expect(written(inner)).toEqual(['visible important', 'auto important', '', '', '']);
   });
 
   it('unwrapPin restores the original position', () => {
@@ -1026,64 +957,6 @@ describe('fitPinBoxes', () => {
     expect(pin.outer.style.clear).toBe('');
   });
 
-  // A page rule on divs moves or clips nothing in inner, before the reads and after they put their
-  // own values on it.
-  it('keeps inner a plain block whatever a page rule sets on divs, through the reads', () => {
-    const pin = wrapIn('');
-    const rule = 'padding: 20px; border: 5px solid; margin: 20px; display: inline; overflow: hidden; '
-      + 'max-height: 50px; min-height: 900px; position: relative; top: 15px; float: left; '
-      + 'columns: 2; transform: translateY(10px); box-sizing: border-box; width: 50%';
-
-    const computed = () => {
-      const style = getComputedStyle(pin.inner);
-
-      return [
-        style.paddingTop,
-        style.borderBottomWidth,
-        style.marginTop,
-        style.display,
-        style.overflow,
-        style.maxHeight,
-        style.minHeight,
-        style.position,
-        style.cssFloat,
-        style.columnCount,
-        style.transform,
-        style.boxSizing,
-        style.width,
-      ];
-    };
-
-    const plain = [
-      '0px',
-      '0px',
-      '0px',
-      'block',
-      'visible',
-      'none',
-      '0px',
-      'static',
-      'none',
-      'auto',
-      'none',
-      'content-box',
-      'auto',
-    ];
-    const important = rule.split('; ').map((declaration) => `${declaration} !important`).join('; ');
-
-    document.head.insertAdjacentHTML('beforeend', `<style id="box">#host > div > div { ${important} }</style>`);
-
-    expect(computed()).toEqual(plain);
-    // An auto height, the plan's to replace.
-    expect(pin.inner.style.height).toBe('auto');
-
-    escaping(pin, 30);
-    fitPinBoxes([pin]);
-
-    expect(pin.outer.style.marginBottom).toBe('30px');
-    expect(computed()).toEqual(plain);
-  });
-
   // The transparent border the margin read puts on inner.
   const holdingMargins = (inner: HTMLElement) => inner.style.borderBottomStyle === 'solid';
 
@@ -1194,8 +1067,7 @@ describe('fitPinBoxes', () => {
     });
 
     expect(() => fitPinBoxes([pin])).toThrow('read failed');
-    expect(pin.inner.style.borderBottomStyle).toBe('none');
-    expect(pin.inner.style.getPropertyPriority('border-bottom-style')).toBe('important');
+    expect(pin.inner.style.borderBottom).toBe('');
   });
 
   // The enclosing pin's margin is read with the nested one's already on its outer.
@@ -1341,14 +1213,6 @@ describe('wrapCover', () => {
     expect(Array.from(wrapper.children, (el) => el.id || 'outer')).toEqual(['a', 'b', 'outer']);
     expect(wrapper.lastElementChild).toBe(outer);
     expect(ids(host).slice(1)).toEqual(['cover', 'tail']);
-  });
-
-  // In the first sibling's place, the wrapper takes a rule there as that sibling would.
-  it('writes none of a neutral layout', () => {
-    const { base } = setup();
-
-    expect(inlineSamples(wrapCover(base)))
-      .toEqual(neutralIn([false, false, false, false, false, false]));
   });
 
   it('unwrapCover restores the original position and order', () => {

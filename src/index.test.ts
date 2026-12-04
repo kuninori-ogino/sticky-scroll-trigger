@@ -150,7 +150,7 @@ const query = (sel: string) => document.querySelector<HTMLElement>(sel)!;
 const livePaddings = () => Array.from(
   document.querySelectorAll<HTMLElement>('div[aria-hidden="true"]'),
 ).filter((padding) => padding.style.height !== '0px'
-  || (padding.previousElementSibling as HTMLElement | null)?.style.position !== 'static');
+  || (padding.previousElementSibling as HTMLElement | null)?.style.position !== '');
 
 // jsdom puts every element at 0, and resolveScrollPosition only adds a Scene layer's dwell to an
 // element that reaches its anchor after that freeze starts, so a test that needs the dwell counted
@@ -2748,31 +2748,6 @@ describe('createStickyPin()', () => {
     expect([outer.getAttribute('style'), inner.style.height]).toEqual(before);
   });
 
-  // A block-level trigger's own top margin collapses through inner and stops at outer, which
-  // contain:layout makes a formatting context, so a pinned trigger rests at exactly the top its
-  // start clause names. An overflow or contain on inner would make it a formatting context too,
-  // and the margin would push trigger down inside the reserved box instead.
-  it('leaves inner without a formatting context of its own, whatever a page rule on divs sets', () => {
-    const { query, controller } = setup();
-    const trigger = query('.inside');
-    const rule = document.createElement('style');
-
-    rule.textContent = 'div { overflow: hidden; contain: paint }';
-    document.head.append(rule);
-
-    try {
-      controller.createStickyPin({ trigger, endTrigger: query('.scene') });
-      controller.refresh();
-
-      const inner = trigger.parentElement!;
-
-      expect(getComputedStyle(inner).overflow).toBe('visible');
-      expect(getComputedStyle(inner).contain).toBe('none');
-    } finally {
-      rule.remove();
-    }
-  });
-
   // A dwell end is the one pin arithmetic jsdom can check in full: the distance comes from the
   // value and the viewport, never from an element's height or position, all of which it reports
   // as 0. The spacer is that distance plus trigger's own height (0 here).
@@ -4990,15 +4965,15 @@ describe('refresh() pass ordering', () => {
 
       let strips = 0;
       // A Scene layer freezes the whole shared container, so its wrapper is around the root, not
-      // around trigger. Only a reset puts its static back, so the count is how many passes reached
-      // one.
+      // around trigger. Only a strip takes its position off, so the count is how many passes
+      // reached one.
       const { style } = query('.root').parentElement!;
-      const setProperty = style.setProperty.bind(style);
+      const removeProperty = style.removeProperty.bind(style);
 
-      vi.spyOn(style, 'setProperty').mockImplementation((property, value, priority) => {
-        if (property === 'position' && value === 'static') strips += 1;
+      vi.spyOn(style, 'removeProperty').mockImplementation((property) => {
+        if (property === 'position') strips += 1;
 
-        setProperty(property, value, priority);
+        return removeProperty(property);
       });
       controller.refresh();
 
@@ -5344,35 +5319,21 @@ describe('an end function called again in the layout GSAP shows it', () => {
   };
 
   // An instance's padding sits in the structure around its root.
-  const paddingsIn = (root: string) => {
+  const paddingElementsIn = (root: string) => {
     let outermost = query(root);
 
     while (outermost.parentElement !== document.body) outermost = outermost.parentElement!;
 
-    return Array.from(
-      outermost.querySelectorAll<HTMLElement>('div[aria-hidden="true"]'),
-      (el) => el.style.height,
-    );
+    return Array.from(outermost.querySelectorAll<HTMLElement>('div[aria-hidden="true"]'));
   };
 
+  const paddingsIn = (root: string) => paddingElementsIn(root).map((el) => el.style.height);
   const layout = () => ({
     above: paddingsIn('.above'),
     root: paddingsIn('.root'),
     below: paddingsIn('.below'),
     afterS1: (query('.s1').nextElementSibling as HTMLElement | null)?.style.height ?? null,
     divs: document.querySelectorAll('div').length,
-  });
-
-  // A padding carrying no margin holds the neutral one, which a page rule on divs can't override.
-  it('leaves a padding that carries no margin at its neutral one', () => {
-    const { controller } = setupInstances(() => '+=100');
-
-    controller.refresh();
-
-    const margins = Array.from(document.querySelectorAll<HTMLElement>('div[aria-hidden="true"]'), (el) =>
-      `${el.style.marginBottom} ${el.style.getPropertyPriority('margin-bottom')}`);
-
-    expect(margins).toEqual(margins.map(() => '0px important'));
   });
 
   it('takes out this instance\'s padding and the padding below, with a spacer for each earlier layer', () => {
@@ -5397,10 +5358,16 @@ describe('an end function called again in the layout GSAP shows it', () => {
     });
   });
 
-  it('puts every padding back and leaves no spacer', () => {
+  // Only the instance below writes its carried margin, so this refresh() has to put it back.
+  it('puts every padding back, a carried margin included, and leaves no spacer', () => {
     const { controller } = setupInstances(() => '+=100');
 
     controller.refresh();
+
+    const [carrying] = paddingElementsIn('.below');
+
+    carrying.style.marginTop = '-16px';
+    carrying.style.marginBottom = '16px';
 
     const before = layout();
 
@@ -5409,6 +5376,7 @@ describe('an end function called again in the layout GSAP shows it', () => {
     expect(layout()).toEqual(before);
     expect(before.root).toEqual(['300px', '100px']);
     expect(before.below).toEqual(['400px']);
+    expect([carrying.style.marginTop, carrying.style.marginBottom]).toEqual(['-16px', '16px']);
   });
 
   it('plans with the value the function returns in that layout', () => {
@@ -5657,17 +5625,10 @@ describe('nestedStickyOptimization', () => {
 
     expect(inert).toHaveLength(1);
 
-    // Back to the neutral values it was built with, none a demotion's.
-    const { style } = inert[0];
-    const inertStyle = style.cssText;
-
-    expect([style.position, style.top, style.zIndex, style.willChange])
-      .toEqual(['static', 'auto', '', '']);
-
     for (const at of [5000, 0]) {
       scroll = at;
       window.dispatchEvent(new Event('scroll'));
-      expect(style.cssText).toBe(inertStyle);
+      expect(inert[0].style.cssText).toBe('transition: none !important;');
     }
 
     controller.destroy();
@@ -5872,10 +5833,7 @@ describe('nestedStickyOptimization', () => {
     try {
       // A caller like #scheduleCatchUp carries on to GSAP's refresh: the error comes off the stack.
       expect(() => other.refresh()).not.toThrow();
-
-      const { position, top, zIndex, willChange } = wrapper.style;
-
-      expect([position, top, zIndex, willChange]).toEqual(['sticky', '0px', '', '']);
+      expect(wrapper.style.cssText).toBe('transition: none !important; position: sticky; top: 0px;');
       await flushMicrotasks();
     } finally {
       process.off('uncaughtException', onUncaught);

@@ -297,93 +297,18 @@ const createStructureElement = (): HTMLDivElement => {
   return el;
 };
 
-// A Scene wrapper's layout at an unstyled div's values, written !important: under a page rule on
-// divs (.prose div), an offset, padding, border, height, overflow, columns or margin moved or took
-// a Scene layer's dwell. The outermost container and a cover's wrapper don't get it: a rule that
-// steps from the parent (.row > *) can't be told from one on divs, so they take a rule as the
-// element in their place would, and a top padding or border there still takes the dwell, measured
-// from the container's top. Paint, transform, containment and inherited properties stay the page's,
-// but for writing-mode, which lays the wrapper out.
-const WRAPPER_LAYOUT = {
-  'display': 'block',
-  'position': 'static',
-  'inset': 'auto',
-  'float': 'none',
-  'clear': 'none',
-  'writing-mode': 'inherit',
-  'overflow': 'visible',
-  'content-visibility': 'visible',
-  'container-type': 'normal',
-  'columns': 'auto',
-  'zoom': '1',
-  'box-sizing': 'content-box',
-  'height': 'auto',
-  'min-height': 'auto',
-  'max-height': 'none',
-  'padding': '0',
-  'border': '0',
-  'aspect-ratio': 'auto',
-  'align-content': 'normal',
-  'margin-trim': 'none',
-  'margin': '0',
-  'width': 'auto',
-  'min-width': 'auto',
-  'max-width': 'none',
-  'flex': '0 1 auto',
-  'order': '0',
-  'grid-area': 'auto',
-  'align-self': 'auto',
-  'justify-self': 'auto',
-  'vertical-align': 'baseline',
-};
-const LONGHANDS: Record<string, readonly string[]> = {
-  inset: ['top', 'right', 'bottom', 'left'],
-  margin: ['margin-top', 'margin-right', 'margin-bottom', 'margin-left'],
-};
-// Each wrapper's neutral values by property, with margin's and inset's longhands.
-const neutralStyles = new WeakMap<HTMLElement, Map<string, string>>();
-
-const neutralize = (el: HTMLElement, styles: Record<string, string>) => {
-  let neutral = neutralStyles.get(el);
-
-  if (!neutral) {
-    neutral = new Map();
-    neutralStyles.set(el, neutral);
-  }
-
-  for (const [property, value] of Object.entries(styles)) {
-    el.style.setProperty(property, value, 'important');
-    neutral.set(property, value);
-    LONGHANDS[property]?.forEach((longhand) => neutral.set(longhand, value));
-  }
+const setImportant = (el: HTMLElement, styles: Record<string, string>) => {
+  Object.entries(styles).forEach(([property, value]) => el.style.setProperty(property, value, 'important'));
 };
 
-// Clears a wrapper's property to its neutral value, since removing it would hand it to a page
-// rule; removes it where there is none.
-export const clearWrapperStyle = (el: HTMLElement, property: string): void => {
-  const value = neutralStyles.get(el)?.get(property);
-
-  if (value === undefined) el.style.removeProperty(property);
-  else el.style.setProperty(property, value, 'important');
-};
-
-// Whether a wrapper's property holds no value the library wrote: its neutral one, or none.
-export const isNeutralWrapperStyle = (el: HTMLElement, property: string): boolean =>
-  !el.style.getPropertyValue(property) || (neutralStyles.get(el)?.has(property) === true
-    && el.style.getPropertyPriority(property) === 'important');
-
-// A Scene container the next level wraps, no longer in the shared container's place.
-export const leaveScenePlace = (container: HTMLElement): void => {
-  neutralize(container, WRAPPER_LAYOUT);
-};
-
-// An empty block whatever a page rule sets on divs (.section div { display: flex }, say): every
-// property that sizes or places an empty box or stops margins collapsing through it is set, then
-// the given styles. A list, since all: initial made refresh() about three times slower in WebKit.
-const createEmptyBlock = (styles: Record<string, string>): HTMLDivElement => {
+// An empty block of the given height whatever a page rule sets on divs (.section div
+// { display: flex }, say): every property that sizes or places an empty box or stops margins
+// collapsing through it is set. A list, since all: initial made refresh() about three times slower
+// in WebKit.
+const createEmptyBlock = (height: string): HTMLDivElement => {
   const el = createStructureElement();
 
-  Object.entries({
+  setImportant(el, {
     'display': 'block',
     'writing-mode': 'inherit',
     'float': 'none',
@@ -404,14 +329,13 @@ const createEmptyBlock = (styles: Record<string, string>): HTMLDivElement => {
     'zoom': '1',
     'animation': 'none',
     'box-sizing': 'content-box',
-    'height': '0',
+    height,
     'min-height': '0',
     'max-height': 'none',
     'padding': '0',
     'border': '0',
     'margin': '0',
-    ...styles,
-  }).forEach(([property, value]) => el.style.setProperty(property, value, 'important'));
+  });
 
   return el;
 };
@@ -421,7 +345,7 @@ export const insertSpacers = (
   spacers: readonly { after: HTMLElement; height: number }[],
 ): (() => void) => {
   const inserted = spacers.map(({ after, height }) => {
-    const spacer = createEmptyBlock({ height: `${height}px` });
+    const spacer = createEmptyBlock(`${height}px`);
 
     after.after(spacer);
 
@@ -431,161 +355,13 @@ export const insertSpacers = (
   return () => inserted.forEach((spacer) => spacer.remove());
 };
 
-// inner's border, which the margin read takes back to after its own.
-const RANGE_BORDER = '0';
-// Inherited properties, which trigger then takes from outer as it would with no rule on inner: a
-// relative font size compounds no more than through GSAP's pin-spacer, and an inline-level trigger
-// keeps its strut, indent and alignment. user-select isn't inherited, but an auto under a none
-// can't be selected; WebKit keeps -webkit-user-select apart from it. text-size-adjust (one property
-// in Chromium under both names) and -webkit-touch-callout act only in mobile engines.
-// -webkit-font-smoothing is Firefox's -moz-osx-font-smoothing too.
-const RANGE_INHERITED = [
-  'font',
-  'letter-spacing',
-  'word-spacing',
-  'text-align',
-  'text-indent',
-  'text-transform',
-  'white-space',
-  'word-break',
-  'overflow-wrap',
-  'hyphens',
-  'direction',
-  'text-wrap',
-  'text-align-last',
-  'tab-size',
-  'line-break',
-  'visibility',
-  'color',
-  'cursor',
-  'pointer-events',
-  'color-scheme',
-  'accent-color',
-  'caret-color',
-  'text-shadow',
-  'list-style',
-  'quotes',
-  'font-synthesis',
-  'font-palette',
-  'text-rendering',
-  '-webkit-font-smoothing',
-  'text-size-adjust',
-  '-webkit-text-size-adjust',
-  'text-orientation',
-  'text-spacing-trim',
-  'hanging-punctuation',
-  'ruby-position',
-  'text-emphasis',
-  'text-emphasis-position',
-  'text-underline-offset',
-  'text-underline-position',
-  'text-decoration-skip-ink',
-  '-webkit-text-stroke',
-  '-webkit-text-fill-color',
-  '-webkit-text-security',
-  'paint-order',
-  'fill',
-  'stroke',
-  'dominant-baseline',
-  'image-rendering',
-  'border-collapse',
-  'border-spacing',
-  'caption-side',
-  'empty-cells',
-  'widows',
-  'orphans',
-  'math-depth',
-  'print-color-adjust',
-  'forced-color-adjust',
-  'dynamic-range-limit',
-  'interpolate-size',
-  'user-select',
-  '-webkit-user-select',
-  '-webkit-user-modify',
-  'scrollbar-color',
-  '-webkit-tap-highlight-color',
-  '-webkit-touch-callout',
-  'hyphenate-character',
-  'hyphenate-limit-chars',
-  'text-justify',
-  'text-combine-upright',
-  'ruby-align',
-  'ruby-overhang',
-  'math-style',
-  'math-shift',
-  'caret-shape',
-  'caret-animation',
-  'speak',
-  'fill-opacity',
-  'fill-rule',
-  'stroke-width',
-  'stroke-dasharray',
-  'stroke-dashoffset',
-  'stroke-linecap',
-  'stroke-linejoin',
-  'stroke-miterlimit',
-  'stroke-opacity',
-  'clip-rule',
-  'shape-rendering',
-  'text-anchor',
-  'color-interpolation',
-  'color-interpolation-filters',
-  'marker',
-  '-webkit-locale',
-  '-webkit-rtl-ordering',
-  '-webkit-nbsp-mode',
-  '-webkit-text-zoom',
-  '-webkit-cursor-visibility',
-  '-webkit-box-direction',
-];
-// A pin's inner, the range its trigger sticks in, a plain block whatever a page rule sets on divs
-// (ARCHITECTURE.md has what each rule did): an empty block's properties with an auto height
-// (setRangeHeight replaces it) and the width left to outer, those an empty box can leave alone but
-// a tall range or a trigger inside it would show, and RANGE_INHERITED.
-const createRangeBox = (): HTMLDivElement => createEmptyBlock({
-  'height': 'auto',
-  'width': 'auto',
-  'min-width': '0',
-  'max-width': 'none',
-  'border': RANGE_BORDER,
-  'align-content': 'normal',
-  'aspect-ratio': 'auto',
-  'margin-trim': 'none',
-  // A containing block for trigger's fixed descendants; Safari before 18 knows only the prefixed
-  // backdrop-filter.
-  'filter': 'none',
-  'backdrop-filter': 'none',
-  '-webkit-backdrop-filter': 'none',
-  'perspective': 'none',
-  'will-change': 'auto',
-  'transform-style': 'flat',
-  'offset-path': 'none',
-  // A clip, a group effect or a snap area: one more over trigger than GSAP's pin-spacer puts.
-  'opacity': '1',
-  'clip-path': 'none',
-  'mask': 'none',
-  'mix-blend-mode': 'normal',
-  'isolation': 'auto',
-  'scroll-snap-align': 'none',
-  'scroll-margin': '0',
-  // Paint over the whole range, which runs past outer onto what follows, and a counter step more.
-  'background': 'none',
-  'box-shadow': 'none',
-  'outline': 'none',
-  'counter-reset': 'none',
-  'counter-increment': 'none',
-  'counter-set': 'none',
-  ...Object.fromEntries(RANGE_INHERITED.map((property) => [property, 'inherit'])),
-});
-
-// inner's height, the range or auto for a read, !important as createRangeBox's properties are. ''
+// inner's height, the range or auto for a read, !important over a page rule's !important. ''
 // (a range saved before the pin was wrapped) is auto, which removing the value wouldn't be.
 export const setRangeHeight = (inner: HTMLElement, height: string): void => {
   writeInline(inner, 'height', height || 'auto', 'important');
 };
 
-// inner's display through the reads, contents or createRangeBox's block, !important so a page
-// rule's !important can't win over either.
+// inner's display, contents through the reads and block otherwise, !important as its height is.
 const setRangeDisplay = (inner: HTMLElement, display: 'contents' | 'block') => {
   writeInline(inner, 'display', display, 'important');
 };
@@ -698,9 +474,6 @@ export const wrapScene = (inner: HTMLElement, withSentinel: boolean) => {
   const wrapper = createStructureElement();
   const padding = createStructureElement();
 
-  // container takes inner's place, and a rule there as inner would.
-  neutralize(wrapper, WRAPPER_LAYOUT);
-  neutralize(padding, WRAPPER_LAYOUT);
   [container, wrapper, padding].forEach((node) => transparentNodes.add(node));
   padding.setAttribute('aria-hidden', 'true');
   padding.style.pointerEvents = 'none';
@@ -712,7 +485,6 @@ export const wrapScene = (inner: HTMLElement, withSentinel: boolean) => {
   if (withSentinel) {
     const sentinel = createStructureElement();
 
-    neutralize(sentinel, WRAPPER_LAYOUT);
     sentinel.style.display = 'none';
     transparentNodes.add(sentinel);
     sentinels.add(sentinel);
@@ -773,12 +545,14 @@ export const wrapPin = (trigger: HTMLElement) => {
   }
 
   const outer = createStructureElement();
-  const inner = createRangeBox();
+  const inner = createStructureElement();
 
-  // In trigger's place, outer takes a rule there as trigger would (see ARCHITECTURE.md), but for
-  // what would stop or cut off the pin: an overflow or columns made outer the box trigger sticks
-  // in, and a clip or mask cut trigger off where it sticks past outer.
-  neutralize(outer, { 'overflow': 'visible', 'columns': 'auto', 'clip-path': 'none', 'mask': 'none' });
+  // A page rule reaches both (see ARCHITECTURE.md), but for what would stop or cut off the pin:
+  // an overflow or columns on either made it the box trigger sticks in, and a clip or mask on outer
+  // cut trigger off where it sticks past outer. inner holds the whole range, so one there can't.
+  setImportant(outer, { 'overflow': 'visible', 'columns': 'auto', 'clip-path': 'none', 'mask': 'none' });
+  setImportant(inner, { overflow: 'visible', columns: 'auto' });
+  setRangeDisplay(inner, 'block');
   setOuterLayout(outer, null);
   transparentNodes.add(outer);
   transparentNodes.add(inner);
@@ -1372,7 +1146,7 @@ const fitEscapingMargins = (
   const holding = pins.map(({ outer }, j) => plain[j] < 0.01
     || holdsBottomMargin(getComputedStyle(outer), gaps[j], outer.parentElement));
 
-  // !important, as createRangeBox's border is, which goes back on after.
+  // !important, so a page rule's !important border doesn't win over it.
   pins.forEach(({ inner }) => {
     inner.style.setProperty('border-bottom', HOLD_MARGINS, 'important');
   });
@@ -1385,9 +1159,8 @@ const fitEscapingMargins = (
       ? 0
       : measureUsedHeight(inner) - bottomBorder(inner) - plain[j]));
   } finally {
-    // The shorthand createRangeBox sets, so every side goes back.
     pins.forEach(({ inner }) => {
-      inner.style.setProperty('border', RANGE_BORDER, 'important');
+      inner.style.removeProperty('border-bottom');
     });
   }
 

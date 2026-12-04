@@ -12,7 +12,6 @@ import {
   fitPinBoxes,
   insertSpacers,
   isMovingDom,
-  isNeutralWrapperStyle,
   liftAboveStickyWrapper,
   logicalNextSibling,
   logicalParent,
@@ -55,6 +54,7 @@ import {
 } from './gsap';
 import type { ScrollTriggerClass } from './gsap';
 import {
+  carriedMarginOf,
   clearHeightForRead,
   clearRangeForRead,
   clearStickyForRead,
@@ -1532,10 +1532,10 @@ export default class StickyScrollTrigger {
   // commitCarriedMargin), so what follows sits where it does unwrapped. The margin is read at the
   // innermost level with dwell, between its wrapper and padding. A sticky wrapper travels its
   // container's height less its own, so every level must come out at its dwell. Where one doesn't
-  // (a flex or grid parent, a page rule padding the outermost wrapper, or margins of both signs),
-  // the sentinel holds the margin in: as unwrapped for the first two, while margins of both signs
-  // then add to the next top margin (a documented limit). It also holds when there is no margin to
-  // carry, so one added before the next refresh() can't lengthen a freeze.
+  // (a flex or grid parent, a page rule padding a wrapper, or margins of both signs), the sentinel
+  // holds the margin in: as unwrapped for the first two, while margins of both signs then add to
+  // the next top margin (a documented limit). It also holds when there is no margin to carry, so
+  // one added before the next refresh() can't lengthen a freeze.
   #carryTrailingMargin() {
     // Far above what computed heights round away (Chromium's are a few hundredths off); a margin
     // below it lengthens a freeze by less than a quarter pixel.
@@ -1662,9 +1662,7 @@ export default class StickyScrollTrigger {
     const heights = held.map((padding) => padding.style.height);
     // On an empty padding the carried margins would collapse with the margin passing through and
     // cancel it too, so they come off with the dwell.
-    const margins = held.map((padding) => (isNeutralWrapperStyle(padding, 'margin-bottom')
-      ? null
-      : parseFloat(padding.style.marginBottom)));
+    const margins = held.map(carriedMarginOf);
     // With the paddings empty, the margin collapses out as unwrapped, so held sentinels let go
     // (held, margins of both signs would add to what follows).
     const sentinels = takenDown.flatMap((instance) => {

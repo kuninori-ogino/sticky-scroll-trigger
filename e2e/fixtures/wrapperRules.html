@@ -44,13 +44,8 @@
 
       if (mode === 'pin') ScrollTrigger.create(sticky.createStickyPin({ trigger: '#t', end: '+=300' }));
 
-      if (mode === 'scene' || mode === 'scenes') {
+      if (mode === 'scene') {
         ScrollTrigger.create(sticky.createStickyTrigger({ trigger: '#t', start: 'top top', end: '+=300' }));
-      }
-
-      // A second level, which wraps the first one's container.
-      if (mode === 'scenes') {
-        ScrollTrigger.create(sticky.createStickyTrigger({ trigger: '#after', start: 'top top', end: '+=200' }));
       }
 
       sticky.refresh();

@@ -5,7 +5,6 @@
 
 import {
   compareDocumentOrder,
-  leaveScenePlace,
   moveInto,
   unwrapCover,
   wrapCover,
@@ -52,8 +51,6 @@ export const buildStructure = (
 
     // Only the innermost wrapper gets the sentinel: the margin it holds ends the shared container.
     const wrapped = wrapScene(inner, inner === rootElement);
-
-    if (inner !== rootElement) leaveScenePlace(inner);
 
     layer.container = wrapped.container;
     layer.wrapper = wrapped.wrapper;

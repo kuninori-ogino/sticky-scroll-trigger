@@ -1598,7 +1598,6 @@ test('createStickyPin keeps trigger\'s relative offset', async ({ page }) => {
     'rule-em',
     'float',
     'rule-float',
-    'every-pin',
     'percent',
     'outer-rule-pin',
     'moved',
@@ -1635,145 +1634,27 @@ test('createStickyPin keeps trigger\'s relative offset', async ({ page }) => {
     .toBeCloseTo(0, 0);
 });
 
-// A page rule on divs that matches a pin's inner, or one on every div as a descendant rule is,
-// leaves the range as the plan sizes it: the pin keeps its size, engages where it sits unpinned and
-// releases where its end names, what follows stays put, a fixed element inside trigger stays fixed,
-// nothing clips, fades, snaps, paints or counts at inner, and trigger's content computes every
-// property as it does unpinned.
-test('createStickyPin\'s range keeps its size and place under a page rule on divs', async ({ page }) => {
-  await page.goto('/fixtures/pinRangeRules.html');
+test('a pin sticks uncut under a page rule on divs that would stop or clip it', async ({ page }) => {
+  type LayoutWindow = Window & { __layout: () => unknown };
 
-  type FixtureWindow = Window & {
-    __tops: (id: string) => Record<
-      'left' | 'width' | 'height' | 'beforeEngage' | 'atEngage' | 'atRelease' | 'after',
-      number
-    >;
-    __after: () => number;
-    __fixed: () => number[];
-    __text: () => string[];
-    __select: () => string[];
-    __paint: () => string[];
-    __naturalText: string[];
-    __naturalAfter: number;
+  const layout = async (rule: string) => {
+    await page.goto(`/fixtures/wrapperRules.html?${new URLSearchParams({ mode: 'pin', rule })}`);
+
+    return page.evaluate(() => (window as unknown as LayoutWindow).__layout());
   };
 
-  for (const id of [
-    'moves-pin',
-    'clips-pin',
-    'grows-pin',
-    'aligns-pin',
-    'fonts-pin',
-    'all-pin',
-    'indents-pin',
-    'holds-pin',
+  const without = await layout('');
+
+  for (const rule of [
+    'overflow: hidden',
+    'overflow: clip',
+    'columns: 2',
+    'clip-path: inset(0)',
+    'mask: linear-gradient(#000, #000)',
   ]) {
-    const tops = await page.evaluate(
-      (pinId) => (window as unknown as FixtureWindow).__tops(pinId),
-      id,
-    );
-
-    expect(tops.left, `#${id}'s left edge off its own`).toBeCloseTo(0, 0);
-    expect(tops.width, `#${id}'s width off its own`).toBeCloseTo(0, 0);
-    expect(tops.height, `#${id}'s height off its own`).toBeCloseTo(0, 0);
-    expect(tops.beforeEngage, `#${id} a pixel before it engages`).toBeCloseTo(1, 0);
-    expect(tops.atEngage, `#${id} where it engages`).toBeCloseTo(0, 0);
-    expect(tops.atRelease, `#${id} at release`).toBeCloseTo(0, 0);
-    expect(tops.after, `#${id} a pixel later`).toBeCloseTo(-1, 0);
+    expect(await layout(`.page div { ${rule} }`), rule).toEqual(without);
   }
-
-  const after = await page.evaluate(() => {
-    const win = window as unknown as FixtureWindow;
-
-    return { now: win.__after(), natural: win.__naturalAfter };
-  });
-
-  expect(after.now).toBeCloseTo(after.natural, 0);
-
-  const fixed = await page.evaluate(() => (window as unknown as FixtureWindow).__fixed());
-
-  fixed.forEach((fixedTop, i) => expect(fixedTop, `#fixed at scroll ${i}`).toBeCloseTo(10, 0));
-
-  expect(await page.evaluate(() => (window as unknown as FixtureWindow).__paint()))
-    .toEqual([
-      '1',
-      'none',
-      'none',
-      'normal',
-      'auto',
-      'none',
-      '0px',
-      'rgba(0, 0, 0, 0)',
-      'none',
-      'none',
-      'none',
-      'none',
-      'none',
-    ]);
-
-  const text = await page.evaluate(() => {
-    const win = window as unknown as FixtureWindow;
-
-    return { now: win.__text(), natural: win.__naturalText };
-  });
-
-  expect(text.now).toEqual(text.natural);
-
-  // user-select isn't inherited, so inner takes outer's for trigger's text to stay selectable.
-  const [innerSelect, outerSelect] = await page.evaluate(
-    () => (window as unknown as FixtureWindow).__select(),
-  );
-
-  expect(innerSelect).toBe(outerSelect);
 });
-
-// Under a page rule on divs, a Scene level's wrapper and padding keep their own layout, so the
-// scene still dwells (`.page div div` leaves out the outermost container, which takes a rule as the
-// shared container would); a pin's outer takes the rule, but not one that makes it the box trigger
-// sticks in or clips trigger where it sticks past outer.
-const WRAPPER_RULES = {
-  scene: {
-    selector: '.page div div',
-    rules: [
-      'padding-top: 20px',
-      'border-top: 5px solid',
-      'position: relative; top: 10px',
-      'overflow: hidden',
-      'height: 50px',
-      'max-height: 300px',
-      'display: inline',
-      'display: flex',
-      'float: left',
-      'position: absolute',
-      'columns: 2',
-      'padding-bottom: 20px',
-      'margin-top: 20px',
-      'margin-bottom: 20px',
-      'width: 50%',
-    ],
-  },
-  pin: {
-    selector: '.page div',
-    rules: ['overflow: hidden', 'overflow: clip', 'columns: 2', 'clip-path: inset(0)', 'mask: linear-gradient(#000, #000)'],
-  },
-};
-
-for (const [mode, { selector, rules }] of Object.entries(WRAPPER_RULES)) {
-  test(`${mode} wrappers keep their layout under a page rule on divs`, async ({ page }) => {
-    type LayoutWindow = Window & { __layout: () => unknown };
-
-    const layout = async (rule: string) => {
-      await page.goto(`/fixtures/wrapperRules.html?${new URLSearchParams({ mode, rule })}`);
-
-      return page.evaluate(() => (window as unknown as LayoutWindow).__layout());
-    };
-
-    const without = await layout('');
-
-    for (const rule of rules) {
-      expect(await layout(`${selector} { ${rule} }`), rule).toEqual(without);
-    }
-  });
-}
 
 // The outermost Scene wrapper takes a grid's gutters (Bootstrap's `.row > *`) as the shared
 // container in its place would, border-box included, so the content narrows by them as unwrapped.
@@ -1792,25 +1673,6 @@ test('a Scene keeps the gutters a grid gives the shared container', async ({ pag
 
   expect(await layout('.page { display: flex; flex-wrap: wrap } .page > * { width: 100%; padding: 0 12px }'))
     .toEqual({ ...without, width: without.width - 24 });
-});
-
-// A container the next Scene level wraps is in no element's place: unlike the outermost one, it
-// keeps its own layout against a rule on divs. `.page div div` matches every wrapper but the
-// outermost container.
-test('an inner Scene container keeps its place under a page rule on divs', async ({ page }) => {
-  type LayoutWindow = Window & { __layout: () => unknown };
-
-  const layout = async (rule: string) => {
-    await page.goto(`/fixtures/wrapperRules.html?${new URLSearchParams({ mode: 'scenes', rule })}`);
-
-    return page.evaluate(() => (window as unknown as LayoutWindow).__layout());
-  };
-
-  const without = await layout('');
-
-  for (const rule of ['margin-top: 20px', 'margin-bottom: 20px', 'width: 50%', 'max-width: 50%', 'padding-top: 20px']) {
-    expect(await layout(`.page div div { ${rule} }`), rule).toEqual(without);
-  }
 });
 
 type MarginLayout = Record<string, number | null>;

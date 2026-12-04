@@ -37,11 +37,6 @@
         position: relative;
         top: 30px;
       }
-      /* On outer as well as trigger, as a descendant rule reaches both. */
-      #every div {
-        position: relative;
-        top: 10px;
-      }
       #percent-box {
         height: 300px;
       }
@@ -110,12 +105,6 @@
     </div>
     <div class="gap"></div>
     <div id="rule-float-end" class="end"></div>
-    <div class="spacer"></div>
-    <div id="every">
-      <div id="every-pin" class="pin"></div>
-    </div>
-    <div class="gap"></div>
-    <div id="every-pin-end" class="end"></div>
     <div class="spacer"></div>
     <div id="percent-box">
       <div id="percent" class="pin" style="position: relative; top: 10%"></div>
@@ -203,7 +192,7 @@
       import StickyScrollTrigger from '../../src/index.ts';
 
       const ids = [
-        'inline', 'bottom', 'rule', 'rule-em', 'float', 'rule-float', 'every-pin', 'percent',
+        'inline', 'bottom', 'rule', 'rule-em', 'float', 'rule-float', 'percent',
         'outer-rule-pin', 'moved', 'float-before', 'rule-float-before', 'abs-rel', 'abs-item',
         'pct-bottom', 'pct-rtl', 'pct-auto', 'pct-left', 'pct-flex',
       ];

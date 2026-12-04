@@ -7,7 +7,6 @@
  */
 
 import {
-  clearWrapperStyle,
   isLifted,
   resetStickyPosition,
   restoreInline,
@@ -45,14 +44,13 @@ export const commitCssText = (el: HTMLElement, cssText: string): void => {
 // freeze. margin-top cancels it there and margin-bottom carries it out through the container's
 // bottom to collapse with what follows. null clears both: an empty padding lets the margin through.
 export const commitCarriedMargin = (padding: HTMLElement, margin: number | null): void => {
-  if (margin === null) {
-    clearWrapperStyle(padding, 'margin-top');
-    clearWrapperStyle(padding, 'margin-bottom');
-  } else {
-    padding.style.marginTop = `${-margin}px`;
-    padding.style.marginBottom = `${margin}px`;
-  }
+  padding.style.marginTop = margin === null ? '' : `${-margin}px`;
+  padding.style.marginBottom = margin === null ? '' : `${margin}px`;
 };
+
+// The margin commitCarriedMargin last wrote, null for none.
+export const carriedMarginOf = (padding: HTMLElement): number | null =>
+  (padding.style.marginBottom ? parseFloat(padding.style.marginBottom) : null);
 
 // Holds the margin ending the shared container in the innermost wrapper (flow-root) where a carry
 // doesn't fit, or lets it out (none).
@@ -64,8 +62,7 @@ export const isMarginHeld = (sentinel: HTMLElement): boolean => sentinel.style.d
 
 // A Scene level a kill leaves in the DOM: no longer sticky, no dwell, and no carried margin.
 export const commitInert = (wrapper: HTMLElement, padding: HTMLElement | null): void => {
-  clearWrapperStyle(wrapper, 'position');
-  clearWrapperStyle(wrapper, 'top');
+  clearStickyForRead(wrapper);
 
   if (padding) {
     padding.style.height = '0px';
@@ -117,10 +114,9 @@ export const holdRelativeForRead = (trigger: HTMLElement): void => {
   trigger.style.setProperty('right', 'auto', 'important');
 };
 
-// A Scene wrapper goes back to its neutral layout, a cover's to the page's.
 export const clearStickyForRead = (wrapper: HTMLElement): void => {
-  clearWrapperStyle(wrapper, 'position');
-  clearWrapperStyle(wrapper, 'top');
+  wrapper.style.removeProperty('position');
+  wrapper.style.removeProperty('top');
 };
 
 export const clearHeightForRead = (el: HTMLElement): void => {
