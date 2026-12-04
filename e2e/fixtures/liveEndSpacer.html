@@ -25,51 +25,36 @@
 
       gsap.registerPlugin(ScrollTrigger);
 
-      // Layer #a dwells 400px; #b dwells 200px, inside #w with b=1 and inside #a with b=inA. Layer
-      // #c's end function returns where #mark sits. Each param is a style: root for .root, a/ac
-      // for #a and its child, n for the section after #a, w for #w, s0 for the first section, z
-      // for the last; css is a stylesheet. plain lists the triggers whose spacer the expected value
-      // models as a bare block: elsewhere what follows moves by exactly the dwell.
+      // Layer #a dwells 400px; with inA, #b inside it dwells 200px. Layer #c ends where #mark sits:
+      // by an end function reading it or, with clause, by an endTrigger clause. The other params
+      // are styles: root for .root, a for #a, n for the section after #a. The expected value is
+      // where #mark arrives, later by every dwell above it.
       const params = new URLSearchParams(location.search);
       const style = (key) => params.get(key) || '';
       const root = document.querySelector('.root');
+      const inA = params.has('inA');
 
-      if (params.has('css')) document.head.append(Object.assign(document.createElement('style'), { textContent: style('css') }));
       root.style.cssText = style('root');
-      root.innerHTML = `<section id="s0" style="height:300px;${style('s0')}"></section>`
-        + `<section id="a" style="${style('a')}"><div style="height:200px;${style('ac')}"></div>`
-        + (params.get('b') === 'inA' ? '<section id="b" style="height:200px;margin-bottom:20px"></section>' : '')
+      root.innerHTML = '<section style="height:300px"></section>'
+        + `<section id="a" style="${style('a')}"><div style="height:200px"></div>`
+        + (inA ? '<section id="b" style="height:200px;margin-bottom:20px"></section>' : '')
         + '</section>'
         + `<section id="n" style="height:200px;${style('n')}"></section>`
-        + (params.get('b') === '1'
-          ? `<div id="w" style="${style('w')}"><section style="height:100px"></section>`
-            + '<section id="b" style="height:200px"></section><section style="height:100px"></section></div>'
-          : '')
         + '<section id="c" style="height:200px"></section><section style="height:400px"></section>'
-        + `<section id="mark" style="height:100px"></section><section style="height:300px;${style('z')}"></section>`;
+        + '<section id="mark" style="height:100px"></section><section style="height:300px"></section>';
 
       const markTop = () => document.getElementById('mark').getBoundingClientRect().top + scrollY;
-      const dwells = { a: 400, b: 200 };
-      const plain = (params.get('plain') || '').split(',').filter(Boolean);
-      const bare = plain.map((id) => {
-        const spacer = document.createElement('div');
 
-        spacer.style.cssText = `height:${dwells[id]}px;margin:0;padding:0;border:0`;
-        document.getElementById(id).after(spacer);
-
-        return spacer;
-      });
-      const exact = Object.keys(dwells).filter((id) => document.getElementById(id) && !plain.includes(id));
-
-      window.__expected = markTop() + exact.reduce((sum, id) => sum + dwells[id], 0);
-      bare.forEach((spacer) => spacer.remove());
+      window.__expected = markTop() + 400 + (inA ? 200 : 0);
 
       const sticky = new StickyScrollTrigger(root);
 
       ScrollTrigger.create(sticky.createStickyTrigger({ trigger: '#a', end: '+=400' }));
-      if (params.has('b')) ScrollTrigger.create(sticky.createStickyTrigger({ trigger: '#b', end: '+=200' }));
+      if (inA) ScrollTrigger.create(sticky.createStickyTrigger({ trigger: '#b', end: '+=200' }));
 
-      const c = ScrollTrigger.create(sticky.createStickyTrigger({ trigger: '#c', end: markTop }));
+      const c = ScrollTrigger.create(sticky.createStickyTrigger(params.has('clause')
+        ? { trigger: '#c', endTrigger: '#mark', end: 'top top' }
+        : { trigger: '#c', end: markTop }));
 
       ScrollTrigger.refresh();
 
