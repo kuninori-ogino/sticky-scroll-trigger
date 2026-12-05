@@ -2232,7 +2232,7 @@ interface PinPercentHeightWindow {
   __boxes: () => Record<string, number[]>;
   __refresh: () => void;
   __stickyRefresh: () => void;
-  __kill: () => void;
+  __kill: () => Promise<void>;
 }
 
 const loadPinPercentHeight = async (page: Page, query: Record<string, string>) => {
@@ -2432,16 +2432,42 @@ test('killing a pin with a percentage height puts its own inline box back', asyn
     const element = document.getElementById('pin')!;
     const held = [element.style.height, element.style.maxHeight, element.style.minHeight];
 
-    win.__kill();
-
-    // Unwrapped, which a kill may leave to a microtask.
-    while (element.parentElement!.id !== 'box') await new Promise((resolve) => requestAnimationFrame(resolve));
+    await win.__kill();
 
     return { inline: win.__inline, held, restored: element.style.cssText };
   });
 
   expect(result.held).toEqual(['200px', '200px', '200px']);
   expect(result.restored).toBe(result.inline);
+});
+
+// The unit tests run on jsdom's CSSOM: this checks that browsers declare a var() shorthand's
+// longhands the same way.
+test('a flex item pin keeps its inline padding, margin and flex written through var()', async ({ page }) => {
+  await loadPinPercentHeight(page, {
+    item: '1',
+    flex: 'var(--f)',
+    pin: '--f: 0 1 auto; --p: 20px; width: 300px; padding: var(--p); margin: var(--p) 0',
+    children: 'flex: 1',
+  });
+
+  const result = await page.evaluate(async () => {
+    const win = window as never as PinPercentHeightWindow;
+    const element = document.getElementById('pin')!;
+
+    win.__refresh();
+
+    const { width, paddingTop, marginTop } = getComputedStyle(element);
+
+    await win.__kill();
+
+    const restored = ['padding', 'margin', 'flex'].map((property) => element.style.getPropertyValue(property));
+
+    return { held: [width, paddingTop, marginTop], restored };
+  });
+
+  expect(result.held).toEqual(['300px', '20px', '20px']);
+  expect(result.restored).toEqual(['var(--p)', 'var(--p) 0', 'var(--f)']);
 });
 
 // The element side of createStickyPin's start clause resolves against trigger's own height:

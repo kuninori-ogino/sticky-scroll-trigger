@@ -488,15 +488,17 @@ describe('fitPinBoxes', () => {
     });
   });
 
-  it('keeps trigger\'s inline initial value over a rule in its place', () => {
-    const pin = wrapIn('display: flex', 'order: 0');
+  it('keeps trigger\'s inline initial values over a rule in its place, one written through var() too', () => {
+    const pin = wrapIn('display: flex', 'order: 0; --f: 0 1 auto; flex: var(--f)');
 
-    withRule('#host > * { order: 3 }', () => {
+    withRule('#host > * { order: 3; flex: 1 }', () => {
       fitPinBoxes([pin]);
 
       expect(pin.outer.style.order).toBe('0');
       expect(declarations(pin.trigger).filter((declaration) => declaration.startsWith('order')))
         .toEqual(['order: 0 ']);
+      expect(pin.outer.style.flexGrow).toBe('0');
+      expect(pin.trigger.style.getPropertyValue('flex')).toBe('var(--f)');
     });
   });
 
@@ -744,6 +746,30 @@ describe('fitPinBoxes', () => {
     expect(pin.trigger.style.cssText).toBe('max-width: 50% !important;');
   });
 
+  // Read twice: the second read takes the stylesheet's box if the first release lost the shorthand.
+  it('puts a padding or margin written through var() back whole, before the next read and on unwrap', () => {
+    const pin = wrapWithBox('--p: 5px; padding: var(--p); margin: var(--p) 0');
+
+    fitPinBoxes([pin]);
+    fitPinBoxes([pin]);
+
+    expect([pin.trigger.style.paddingLeft, pin.trigger.style.marginLeft]).toEqual(['5px', '0px']);
+
+    unwrapPin(pin.outer, pin.trigger, NO_POSITION);
+
+    expect(pin.trigger.style.cssText).toBe('--p: 5px; padding: var(--p); margin: var(--p) 0;');
+  });
+
+  it('keeps a longhand set since over a shorthand written through var()', () => {
+    const pin = wrapWithBox('--p: 5px; padding: var(--p)');
+
+    fitPinBoxes([pin]);
+    pin.trigger.style.paddingTop = '7px';
+    unwrapPin(pin.outer, pin.trigger, NO_POSITION);
+
+    expect(pin.trigger.style.paddingTop).toBe('7px');
+  });
+
   it('keeps a value set on trigger since the last read', () => {
     const pin = wrapWithBox('');
 
@@ -757,7 +783,7 @@ describe('fitPinBoxes', () => {
   });
 
   it('holds trigger\'s last box again when a read throws', () => {
-    const pin = wrapWithBox('');
+    const pin = wrapWithBox('--p: 5px; padding: var(--p)');
 
     fitPinBoxes([pin]);
 
@@ -770,7 +796,7 @@ describe('fitPinBoxes', () => {
 
     unwrapPin(pin.outer, pin.trigger, NO_POSITION);
 
-    expect(pin.trigger.style.cssText).toBe('');
+    expect(pin.trigger.style.cssText).toBe('--p: 5px; padding: var(--p);');
   });
 
   it('holds a block-flow trigger\'s last height again when a read throws', () => {

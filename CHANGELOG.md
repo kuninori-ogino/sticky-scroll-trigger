@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- `createStickyPin` triggers in a flex or grid container, floated or `inline-block`, now keep an inline `padding` or `margin` written through `var()` (`style="padding: var(--gap)"`), as GSAP's `pin: true` does. Until now, the next `refresh()`, GSAP's own on page load included, replaced them with what the stylesheet gives (0 without a rule), and a kill or `destroy()` left them off. Likewise, an inline `flex`, `place-self` or grid placement written through `var()` at its initial value now wins over a rule in its place (`.row > * { flex: 1 }`) instead of being lost.
+
 ## [0.20.0] - 2026-12-05
 
 - Breaking: a mid-page `gsap.matchMedia` switch that registers `createStickyTrigger` layers with other dwells now leaves the scroll where GSAP 3.13.0 and 3.15.1 leave it, as with GSAP's own pins, so the content at the viewport's top moves by the difference, as before 0.18.0. Until now, the content stayed in place only when the switch killed every layer and pin of an instance, and text reflowing at the new width moved it anyway (see [`refresh()`](README.md#refresh)).

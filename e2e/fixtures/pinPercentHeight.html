@@ -29,7 +29,7 @@
       // ?box= is #box's style, ?pin= #pin's inline style, ?item=1 makes #pin a flex item of #box
       // (flex: 0 0 300px, or ?flex=),
       // ?frame= is the style of #frame, around the container, ?sheet= a stylesheet rule for #pin,
-      // ?end= #pin's end (+=300).
+      // ?children= one for #box's children, ?end= #pin's end (+=300).
       // ?nested= puts a second pin, #nested with that inline style, at the start of #pin, and ?row=1
       // makes it a flex item of a row there, wrapping a line of text.
       const params = new URLSearchParams(location.search);
@@ -41,10 +41,12 @@
       box.style.cssText = params.get('box') ?? 'height: 400px';
       pin.style.cssText = params.get('pin') ?? '';
 
-      if (params.get('sheet')) {
-        document.head.append(Object.assign(document.createElement('style'), {
-          textContent: `#pin { ${params.get('sheet')} }`,
-        }));
+      for (const [param, selector] of [['sheet', '#pin'], ['children', '#box > *']]) {
+        if (params.get(param)) {
+          document.head.append(Object.assign(document.createElement('style'), {
+            textContent: `${selector} { ${params.get(param)} }`,
+          }));
+        }
       }
 
       if (params.has('nested')) {
@@ -85,7 +87,12 @@
       window.__boxes = boxes;
       window.__refresh = () => ScrollTrigger.refresh();
       window.__stickyRefresh = () => sticky.refresh();
-      window.__kill = () => trigger.kill();
+      // Resolves once the pin is unwrapped, which a kill may leave to a microtask.
+      window.__kill = async () => {
+        trigger.kill();
+
+        while (pin.parentElement !== box) await new Promise((resolve) => requestAnimationFrame(resolve));
+      };
       window.__ready = true;
     </script>
   </body>

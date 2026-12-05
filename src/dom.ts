@@ -684,11 +684,16 @@ const readHeldBox = (style: CSSStyleDeclaration, properties: HeldProperties) =>
 // Written !important: a page stylesheet's !important beats a plain inline value, but not an
 // inline !important one.
 const HELD_PRIORITY = 'important';
+// A shorthand set inline through var() (padding: var(--p)) leaves its longhands reading '', so
+// trigger's padding and margin are captured whole too, as GSAP's _getState does.
+const SHORTHANDS = ['padding', 'margin'];
+const isLonghandOf = (property: string, shorthand: string) => property.startsWith(`${shorthand}-`);
 
 interface HeldBox {
   properties: HeldProperties;
   authored: InlineValue[];
   written: string[];
+  shorthands: [string, InlineValue][];
 }
 
 const heldBoxes = new WeakMap<HTMLElement, HeldBox>();
@@ -699,24 +704,39 @@ const holdTriggerBox = (
   values: readonly string[],
 ) => {
   const authored = properties.map((property) => captureInline(trigger, property));
+  const shorthands = SHORTHANDS.flatMap((shorthand): HeldBox['shorthands'] => {
+    const saved = captureInline(trigger, shorthand);
+
+    return saved.value && properties.some((property, i) =>
+      isLonghandOf(property, shorthand) && !authored[i].value)
+      ? [[shorthand, saved]]
+      : [];
+  });
 
   heldBoxes.set(trigger, {
     properties,
     authored,
     written: properties.map((property, i) =>
       writeInline(trigger, property, values[i], HELD_PRIORITY)),
+    shorthands,
   });
 };
 
 // Puts trigger's own inline values back, each only while it still holds the value written: one set
-// since (gsap.set, say) stays. Returns what was held, if anything.
+// since (gsap.set, say) stays, and a shorthand goes back only where all its longhands did. Returns
+// what was held, if anything.
 const releaseTriggerBox = (trigger: HTMLElement): HeldBox | undefined => {
   const held = heldBoxes.get(trigger);
 
   if (!held) return undefined;
 
-  held.properties.forEach((property, i) => {
-    restoreIfWritten(trigger, property, held.authored[i], held.written[i], HELD_PRIORITY);
+  const restored = held.properties.map((property, i) =>
+    restoreIfWritten(trigger, property, held.authored[i], held.written[i], HELD_PRIORITY));
+
+  held.shorthands.forEach(([shorthand, saved]) => {
+    if (held.properties.every((property, i) => restored[i] || !isLonghandOf(property, shorthand))) {
+      restoreInline(trigger, shorthand, saved);
+    }
   });
   heldBoxes.delete(trigger);
 
@@ -811,10 +831,12 @@ const fitReleasedPins = (
   const rendered = pins.map(({ trigger }) => trigger.getClientRects().length > 0);
   const owned = styles.map((style) => PIN_ITEM_GROUPS.map((group) =>
     group.map(([property]) => style.getPropertyValue(property))));
-  // An inline value on trigger is its own even at the initial one (style="order: 0").
-  const placed = pins.map(({ trigger, outer }, i) => PIN_ITEM_GROUPS.flatMap((group, g) =>
+  // An inline value on trigger is its own even at the initial one (style="order: 0") or where it
+  // reads '' (flex: var(--f) declares its longhands without values).
+  const inline = pins.map(({ trigger }) => new Set(trigger.style));
+  const placed = pins.map(({ outer }, i) => PIN_ITEM_GROUPS.flatMap((group, g) =>
     (group.every(([property, initial], k) =>
-      owned[i][g][k] === initial && !trigger.style.getPropertyValue(property))
+      owned[i][g][k] === initial && !inline[i].has(property))
       ? group.map(([property]) => outerStyle(outer).getPropertyValue(property))
       : owned[i][g])));
   // In block flow only a block-level trigger's clear moves outer (an inline one's, or one with no
