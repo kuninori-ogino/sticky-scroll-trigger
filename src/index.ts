@@ -2658,6 +2658,8 @@ export default class StickyScrollTrigger {
         // resolveEndSpec).
         // resolveScrollPosition has no dwell branch, so without this a '+=' end resolves against
         // endTrigger, and a '%' one scales against its height rather than the viewport.
+        // A negative dwell stays negative: GSAP clamps end to start itself, and reads a 0 as no end
+        // (`parsedEnd ||` at ScrollTrigger.js:1409).
         if (classifiedEnd.kind === 'dwell') {
           return this.resolveScrollPosition(trigger, start)
             + resolveDwell(classifiedEnd.value, measureViewportHeight());

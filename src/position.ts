@@ -28,17 +28,22 @@ const signedPx = (
   return sign?.startsWith('-') ? -magnitude : magnitude;
 };
 
-// At least one digit is required in each numeric part, so a lone '.' is rejected rather than
-// parsed as NaN. The base's unit (group 2) is captured separately from the offset's, since a bare
-// number and an explicit percentage mean different things to GSAP. 'px' is accepted because
-// GSAP's parseFloat silently drops it, but it's the only suffix accepted: anything else ('top
-// 100vh') is a typo worth rejecting. The base is optional, matching GSAP's _offsetToPx, so an
-// offset-only token like '-=500' is valid with an implicit base of 0. The base may carry a sign of
-// its own, which only matters once an offset follows it: GSAP reads '-50+=100' as 50, since it
-// splits at the '=' and runs parseFloat over everything before it. A bare '-50' parses either way,
-// as a signed base or as the offset, and to the same number.
-const CLAUSE_TOKEN_RE
-  = /^(top|center|bottom|[+-]?(?:\d+(?:\.\d*)?|\.\d+))?(%|px)?(?:([+-]=?)(\d+(?:\.\d*)?|\.\d+)(%|px)?)?$/;
+// A number as GSAP's parseFloat reads it, sign and exponent included ('5.551115123125783e-17').
+// Each numeric part needs a digit, so a lone '.' is rejected rather than parsed as NaN.
+const NUMBER = String.raw`[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?`;
+// The base's unit (group 2) is captured separately from the offset's, since a bare number and an
+// explicit percentage mean different things to GSAP. 'px' is accepted because GSAP's parseFloat
+// silently drops it, but it's the only suffix accepted: anything else ('top 100vh') is a typo worth
+// rejecting. The base is optional, matching GSAP's _offsetToPx, so an offset-only token like
+// '-=500' is valid with an implicit base of 0. The base may carry a sign of its own, which only
+// matters once an offset follows it: GSAP reads '-50+=100' as 50, since it splits at the '=' and
+// runs parseFloat over everything before it. A bare '-50' parses either way, as a signed base or as
+// the offset, and to the same number. The offset's own sign goes after the '=' ('top+=-28'): a
+// sign without the '=' can't be followed by another ('+-5', what '+' + x gives for a negative x),
+// which GSAP reads as 0 (NaN with a '%').
+const CLAUSE_TOKEN_RE = new RegExp(
+  `^(top|center|bottom|${NUMBER})?(%|px)?(?:([+-]=|[+-](?![+-]))(${NUMBER})(%|px)?)?$`,
+);
 
 export const parseClauseToken = (
   token: string,
@@ -174,7 +179,7 @@ export const resolveAnchorTop = (
 // position clause resolved against endTrigger, including '-=500' and '+100%'; a bare number stays
 // an absolute scroll position (isAbsoluteFormat above). 'px' is accepted for the same reason as
 // CLAUSE_TOKEN_RE.
-const DWELL_RELATIVE_RE = /^\+=(\d+(?:\.\d*)?|\.\d+)(%|px)?$/;
+const DWELL_RELATIVE_RE = new RegExp(String.raw`^\+=(${NUMBER})(%|px)?$`);
 
 export const isDwellFormat = (resolved: EndValue): boolean =>
   typeof resolved === 'string' && DWELL_RELATIVE_RE.test(resolved.trim());
@@ -213,7 +218,7 @@ export const prefixSpacedRelativeEnd = (
     parseClauseToken(elementToken, 0);
   } catch (error) {
     // isAbsoluteFormat accepts whatever Number() does, so a start can be a bare number in a
-    // spelling CLAUSE_TOKEN_RE has no way to express ('1e3', 'Infinity'). That start is sound
+    // spelling CLAUSE_TOKEN_RE has no way to express ('Infinity', '0x10'). That start is sound
     // everywhere else it's used, so this leaves the end as it stands rather than rejecting it over
     // a prefix the module can't write.
     if (!isAbsoluteFormat(startResolved)) throw error;
@@ -263,7 +268,7 @@ export const resolveDwell = (resolved: EndValue, viewportHeight: number): number
 // (ScrollTrigger.js:748) before reading anything past 'max' as an offset, so 'max-100' silently
 // falls back to bare 'max' with the offset discarded. This doesn't recognize that form at all and
 // throws instead, the same choice as CLAUSE_TOKEN_RE above.
-const MAX_TOKEN_RE = /^max(?:([+-]=)(\d+(?:\.\d*)?|\.\d+)(%|px)?)?$/;
+const MAX_TOKEN_RE = new RegExp(`^max(?:([+-]=)(${NUMBER})(%|px)?)?$`);
 
 // Whether end is in 'max' notation ('max' / 'max-=100' / 'max+=10%'): the scroller's maximum
 // scroll position, optionally offset. GSAP defines this for `end` only. In raw GSAP 3.15.1,

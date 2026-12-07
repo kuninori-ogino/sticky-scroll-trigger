@@ -486,6 +486,17 @@ describe('Vars passed to GSAP', () => {
     expect((vars.end as () => number)()).not.toBe(0);
   });
 
+  it('ends a negative dwell where the freeze starts', () => {
+    const { query, controller } = setup();
+    const vars = controller.createStickyTrigger({ trigger: query('.scene'), end: '+=-28' });
+
+    placeAt(query('.scene'), 300);
+    controller.refresh();
+
+    expect((vars.start as () => number)()).toBe(300);
+    expect((vars.end as () => number)()).toBe(300);
+  });
+
   // Every refresh() rewrites padding height and sticky top, i.e. changes layout, so by default
   // this wants function-valued tween props re-measured too (see the comment on
   // registerLayer's definition). An explicit value from the caller still wins.
@@ -2663,6 +2674,20 @@ describe('createResolvedTrigger()', () => {
 
     expect((vars.end as () => number)() - (vars.start as () => number)()).toBe(window.innerHeight);
   });
+
+  // A negative one is left for GSAP to clamp.
+  it('reads a dwell end written with an exponent or a sign', () => {
+    const { query, controller } = setup();
+
+    const span = (end: string) => {
+      const vars = controller.createResolvedTrigger({ trigger: query('.inside'), start: 'top top', end });
+
+      return (vars.end as () => number)() - (vars.start as () => number)();
+    };
+
+    expect(span('+=1e2')).toBe(100);
+    expect(span('+=-28')).toBe(-28);
+  });
 });
 
 // createStickyPin is a mechanism completely independent of Scene/Cover layers (the layers array,
@@ -2787,6 +2812,19 @@ describe('createStickyPin()', () => {
 
       expect(trigger.parentElement!.style.height).toBe('450px');
     });
+
+    // With a top of 30, '+=1e2' gives 100px as a dwell and 130px as a clause. #planPinLayers
+    // keeps the range at 0 or more on its own, so the negative one only shows that it parses.
+    it('reads a dwell end written with an exponent or a sign', () => {
+      const { query, controller } = setup();
+
+      controller.createStickyPin({ trigger: query('.inside'), endTrigger: query('.scene'), top: 30, end: '+=1e2' });
+      controller.createStickyPin({ trigger: query('.scene'), end: '+=-28' });
+      controller.refresh();
+
+      expect(query('.inside').parentElement!.style.height).toBe('100px');
+      expect(query('.scene').parentElement!.style.height).toBe('0px');
+    });
   });
 
   // Released before it engages, the pin still gets trigger's own height as its range, so a
@@ -2826,6 +2864,17 @@ describe('createStickyPin()', () => {
 
     expect(query('.inside').style.top).toBe('39px');
     expect(query('.outside').style.top).toBe('-30px');
+  });
+
+  // The top goes into a clause as written ('top 5.551115123125783e-17px'), so a computed one that
+  // prints in exponent form has to parse.
+  it('takes a computed top that prints in exponent form', () => {
+    const { query, controller } = setup();
+
+    controller.createStickyPin({ trigger: query('.inside'), endTrigger: query('.scene'), top: 0.1 + 0.2 - 0.3 });
+    controller.refresh();
+
+    expect(parseFloat(query('.inside').style.top)).toBeCloseTo(0);
   });
 
   // A start clause resolves to a plain CSS top too, so it's verifiable here for the same reason.

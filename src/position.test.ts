@@ -137,6 +137,19 @@ describe('parseClauseToken', () => {
     expect(parseClauseToken('-500', 1000)).toEqual(parseClauseToken('-=500', 1000));
   });
 
+  it('reads an exponent in either number and a sign in the offset after the `=`', () => {
+    expect(parseClauseToken('5e2', 1000)).toEqual({ fraction: 0, offsetPx: 500 });
+    expect(parseClauseToken(`${0.1 + 0.2 - 0.3}px`, 1000).offsetPx).toBeCloseTo(0);
+    expect(parseClauseToken('1e1%', 1000)).toEqual({ fraction: 0.1, offsetPx: 0 });
+    expect(parseClauseToken('top+=-28', 1000)).toEqual({ fraction: 0, offsetPx: -28 });
+    expect(parseClauseToken('bottom-=-28', 1000)).toEqual({ fraction: 1, offsetPx: 28 });
+    expect(parseClauseToken('+=1e2', 1000)).toEqual({ fraction: 0, offsetPx: 100 });
+    expect(parseClauseToken('top+=1E2px', 1000)).toEqual({ fraction: 0, offsetPx: 100 });
+    expect(parseClauseToken('top-=-5e1%', 1000)).toEqual({ fraction: 0, offsetPx: 500 });
+    expect(parseClauseToken(`top+=${0.1 + 0.2 - 0.3}`, 1000).offsetPx).toBeCloseTo(0);
+    expect(parseClauseToken('-1e3+=100', 1000)).toEqual({ fraction: 0, offsetPx: -900 });
+  });
+
   // The spellings below all land on the generic message. 'max' and a signed offset that follows a
   // base without its '=' are rejected too, but each of those carries a message of its own, so they
   // keep the tests above. The families here still matter individually: a unit that is neither '%'
@@ -154,6 +167,10 @@ describe('parseClauseToken', () => {
       'top+=.', // no digits at all
       '1.2.3', // more than one dot
       '', // nothing at all
+      '+=1e', // an exponent with no digits
+      'Infinity', // a word, not a number written in digits
+      '+-5', // two signs in a row ('+' + x for a negative x)
+      '-+5%',
     ];
 
     rejected.forEach((token) => {
@@ -278,6 +295,8 @@ describe('isDwellFormat', () => {
     expect(isDwellFormat('+=100%')).toBe(true);
     expect(isDwellFormat(' +=500 ')).toBe(true);
     expect(isDwellFormat('+=500px')).toBe(true);
+    expect(isDwellFormat('+=-28')).toBe(true);
+    expect(isDwellFormat('+=1e2')).toBe(true);
   });
 
   // GSAP resolves these as a position clause against endTrigger instead of a dwell distance.
@@ -370,8 +389,14 @@ describe('prefixSpacedRelativeEnd', () => {
   // rejected: it resolves fine as an absolute start everywhere else, so throwing would break a
   // config that works. The plain spellings still compose (see the absolute-start case above).
   it('leaves an unparseable but absolute-format start alone instead of throwing', () => {
-    expect(prefixSpacedRelativeEnd('1e3', '+=100 bottom')).toBe('+=100 bottom');
     expect(prefixSpacedRelativeEnd('Infinity', '+=100 bottom')).toBe('+=100 bottom');
+    expect(prefixSpacedRelativeEnd('0x10', '+=100 bottom')).toBe('+=100 bottom');
+  });
+
+  // GSAP prefixes the start as written, so an exponent in it composes too.
+  it('composes a start written with an exponent', () => {
+    expect(prefixSpacedRelativeEnd('1e3', '+=100 bottom')).toBe('1e3+=100 bottom');
+    expect(prefixSpacedRelativeEnd('-1e3 top', '+=100 bottom')).toBe('-1e3+=100 bottom');
   });
 
   // A clamp() start has to be caught on the whole value, since the split this function does would
@@ -425,6 +450,14 @@ describe('resolveDwell', () => {
     expect(resolveDwell('+=.5', 800)).toBe(0.5);
     expect(resolveDwell('+=5.', 800)).toBe(5);
   });
+
+  // Signed: createResolvedTrigger leaves the clamp to GSAP, and the other callers clamp it.
+  it('reads an exponent and a sign', () => {
+    expect(resolveDwell('+=1e2', 800)).toBe(100);
+    expect(resolveDwell('+=5E1%', 800)).toBe(400);
+    expect(resolveDwell('+=-28', 800)).toBe(-28);
+    expect(resolveDwell('+=-50%', 800)).toBe(-400);
+  });
 });
 
 describe('isMaxFormat', () => {
@@ -470,6 +503,12 @@ describe('resolveMaxOffset', () => {
 
   it('treats an explicit "px" suffix the same as no suffix', () => {
     expect(resolveMaxOffset('max-=100px', 800)).toBe(-100);
+  });
+
+  it('reads a sign or an exponent in the offset after the `=`', () => {
+    expect(resolveMaxOffset('max-=-28', 800)).toBe(28);
+    expect(resolveMaxOffset('max+=-28', 800)).toBe(-28);
+    expect(resolveMaxOffset('max-=1e1', 800)).toBe(-10);
   });
 
   it('throws for a non-max notation', () => {
@@ -520,12 +559,16 @@ describe('classifyPosition', () => {
       'max',
       'max-=100',
       'max+=10%',
+      'max-=-28',
       ' max ',
+      '+=-28',
+      '+=1e2',
       'top top',
       'bottom',
       'center center',
       '50% top',
       'top+=50 bottom',
+      'top+=-28 bottom',
       '+=100 bottom',
     ];
 

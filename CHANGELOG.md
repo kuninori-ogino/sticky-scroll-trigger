@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 - `createStickyPin` triggers in a flex or grid container, floated or `inline-block`, now keep an inline `padding` or `margin` written through `var()` (`style="padding: var(--gap)"`), as GSAP's `pin: true` does. Until now, the next `refresh()`, GSAP's own on page load included, replaced them with what the stylesheet gives (0 without a rule), and a kill or `destroy()` left them off. Likewise, an inline `flex`, `place-self` or grid placement written through `var()` at its initial value now wins over a rule in its place (`.row > * { flex: 1 }`) instead of being lost.
+- Positions written from a computed number now resolve as in GSAP: an exponent in either number or a sign after the `=` (`'top+=-28 top'`, `'5e2 top'`, or a `createStickyPin` `top` of `0.1 + 0.2 - 0.3`) is part of the number, and a negative dwell (`'+=-28'`) ends where the window starts. Until now they threw inside `ScrollTrigger.refresh()`, leaving that trigger's window at scroll 0 and its pin unpinned; a `createResolvedTrigger` one threw from `ScrollTrigger.create()` and broke the ScrollTriggers created after it. A `start` written with an exponent (`'1e3'`) now also prefixes a spaced `'+='` end as GSAP does, so `'+=100 bottom'` reads as `'1e3+=100 bottom'` instead of as written.
 
 ## [0.20.0] - 2026-12-05
 
