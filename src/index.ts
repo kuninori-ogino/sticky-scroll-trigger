@@ -2652,29 +2652,36 @@ export default class StickyScrollTrigger {
       end: () => {
         const resolvedEnd = resolveMaybeFn(end);
         const classifiedEnd = classifyPosition(resolvedEnd);
+        let value: number;
 
         // A dwell counts its distance from the resolved start with endTrigger ignored, the way
         // GSAP and every other end path here read it (resolvePinReleaseScroll, measure.ts's
         // resolveEndSpec).
         // resolveScrollPosition has no dwell branch, so without this a '+=' end resolves against
         // endTrigger, and a '%' one scales against its height rather than the viewport.
-        // A negative dwell stays negative: GSAP clamps end to start itself, and reads a 0 as no end
-        // (`parsedEnd ||` at ScrollTrigger.js:1409).
         if (classifiedEnd.kind === 'dwell') {
-          return this.resolveScrollPosition(trigger, start)
+          value = this.resolveScrollPosition(trigger, start)
             + resolveDwell(classifiedEnd.value, measureViewportHeight());
+        } else {
+          // Both branches read start: the dwell above for its base, the spaced '+=' form here to
+          // prefix its element token, which resolveScrollPosition can't do since it takes one
+          // position at a time and never sees a start clause (Vars hand GSAP resolved numbers, so
+          // GSAP's own prefixing never runs). GSAP shares no scope between the two callbacks, so a
+          // function-valued start runs again here; caching would mean guessing where one refresh
+          // ends, so this leans on what GSAP already assumes of start: a pure function of layout.
+          value = this.resolveScrollPosition(
+            endTrigger,
+            prefixSpacedRelativeEnd(start, resolvedEnd),
+          );
         }
 
-        // Both branches read start: the dwell above for its base, the spaced '+=' form below to
-        // prefix its element token, which resolveScrollPosition can't do since it takes one
-        // position at a time and never sees a start clause (Vars hand GSAP resolved numbers, so
-        // GSAP's own prefixing never runs). GSAP shares no scope between the two callbacks, so a
-        // function-valued start runs again here; caching would mean guessing where one refresh
-        // ends, so this leans on what GSAP already assumes of start: a pure function of layout.
-        return this.resolveScrollPosition(
-          endTrigger,
-          prefixSpacedRelativeEnd(start, resolvedEnd),
-        );
+        // GSAP clamps end to start itself, so a negative dwell stays negative, but it reads a 0
+        // from this function as no end and swaps in its default (`parsedEnd ||` at
+        // ScrollTrigger.js:1409). 0.001 passes that check and rounds back to 0 (813), as
+        // #registerLayer's end does for a 0. A written `end: 0` is scroll 0 too, as on every other
+        // method here; a NaN keeps GSAP's default, `'bottom top'` of trigger (GSAP never sees
+        // endTrigger).
+        return value === 0 ? 0.001 : value;
       },
     };
   }

@@ -11,7 +11,7 @@ declare const process: {
   on(event: 'uncaughtException', listener: (error: unknown) => void): void;
   off(event: 'uncaughtException', listener: (error: unknown) => void): void;
 };
-import StickyScrollTrigger from './index';
+import StickyScrollTrigger, { type CreateResolvedTriggerOptions } from './index';
 
 // jsdom has no layout, so the freeze window's "values" can't be verified here
 // (everything comes out as 0). What's checked here is not values but the validity of the setup
@@ -2574,6 +2574,10 @@ describe('createResolvedTrigger()', () => {
   it('defaults start to \'top bottom\' and end to \'bottom top\'', () => {
     const { query, controller } = setup();
     const trigger = query('.inside');
+
+    // Off 0: an end at exactly 0 comes back as 0.001.
+    placeAt(trigger, 300);
+
     const vars = controller.createResolvedTrigger({ trigger });
 
     expect((vars.start as () => number)()).toBe(controller.resolveScrollPosition(trigger, 'top bottom'));
@@ -2687,6 +2691,24 @@ describe('createResolvedTrigger()', () => {
 
     expect(span('+=1e2')).toBe(100);
     expect(span('+=-28')).toBe(-28);
+  });
+
+  it('hands GSAP 0.001 for an end at exactly 0, written or resolved, and leaves a NaN alone', () => {
+    const { query, controller } = setup();
+    const end = (options: CreateResolvedTriggerOptions) => (
+      controller.createResolvedTrigger(options).end as () => number
+    )();
+
+    expect(end({ trigger: '.inside', end: 'top top' })).toBe(0.001);
+    expect(end({ trigger: '.inside', start: 'top top', end: '+=0' })).toBe(0.001);
+
+    // Placed off 0, so an end function that swaps a written 0 for trigger's 'bottom top' (300
+    // here) can't pass.
+    placeAt(query('.scene'), 300);
+
+    expect(end({ trigger: '.scene', end: 0 })).toBe(0.001);
+    expect(end({ trigger: '.scene', end: () => 0 })).toBe(0.001);
+    expect(end({ trigger: '.scene', end: () => NaN })).toBeNaN();
   });
 });
 

@@ -388,6 +388,8 @@ gsap.to(plainBox, {
 
 Omit `start` and `end` and the range runs from `trigger`'s top edge entering the viewport at the bottom to `endTrigger`'s bottom edge leaving it at the top, GSAP's own defaults for a trigger that doesn't pin.
 
+Where the resolved `end` is exactly 0, the `end` function returns 0.001 instead: GSAP would read a 0 as no end and use its default, and it treats 0.001 as `'0'`.
+
 This does not register a layer, so `refresh()` does not manage it. It shares the same rejected-option table as [`createStickyTrigger`](#createstickytriggeroptions) (no pin-family options, no `horizontal`/`scroller`/`containerAnimation`).
 
 If you need different reference elements or custom progress logic, use `resolveScrollPosition` directly.
@@ -409,7 +411,7 @@ ScrollTrigger.create({
 });
 ```
 
-Call this after `refresh()`. If passed as a function to `start`/`end`, it is re-evaluated on each GSAP refresh.
+Call this after `refresh()`. If passed as a function to `start`/`end`, it is re-evaluated on each GSAP refresh. GSAP reads an `end` of 0, whether a number or a function's result, as no end and uses its default, so where the result can be exactly 0, use [`createResolvedTrigger`](#createresolvedtriggeroptions), which handles that, or 0.001, which GSAP treats as `'0'`.
 
 It measures at scroll 0 too, as [`refresh()`](#refresh) does. Called at rest with a `position: sticky` element of the page's own, or another instance's wrapper or pin, around `element`, it scrolls there and back before it returns. While the page scrolls it doesn't, so as not to stop the scroll (see [Constraints and caveats](#constraints-and-caveats)).
 
@@ -585,7 +587,7 @@ A [`createStickyTrigger`](#createstickytriggeroptions) `end` function can read t
 
 GSAP treats a value as an absolute scroll position rather than a clause whenever it's just a number: a plain JS number, or a string `Number()` converts on its own with no keyword, second token, or `%`/`px` suffix, `'-50'` and `'1e3'` included. It ignores the reference element entirely in that case (`ScrollTrigger.js`'s `_parsePosition`: `isNaN(value) || (value = +value)`). This module follows the same rule for `start` and `end`, and for [`createStickyPin`](#createstickypinoptions)'s `end`, [`createResolvedTrigger`](#createresolvedtriggeroptions)'s `start`/`end`, and [`resolveScrollPosition`](#resolvescrollpositionelement-position)'s `position`.
 
-`start: '500'` (or `start: 500`) freezes starting at absolute scroll position 500px, ignoring the trigger's natural position and any preceding dwell. `end: '500'` ends the freeze window at 500px the same way, clamped to `start` if that would put `end` before it, matching GSAP's own `end = Math.max(start, ...)`.
+`start: '500'` (or `start: 500`) freezes starting at absolute scroll position 500px, ignoring the trigger's natural position and any preceding dwell. `end: '500'` ends the freeze window at 500px the same way, clamped to `start` if that would put `end` before it, matching GSAP's own `end = Math.max(start, ...)`. `end: 0` is scroll 0 too, on every method that takes an `end`, as `'0'` is in GSAP, where a numeric `0` (or a function returning one) counts as no `end` and gets the default, `'bottom top'` of `endTrigger`.
 
 When an absolute `start` falls inside another Scene layer's freeze window, the reported window (what GSAP gets, and so `self.start`/`self.end` and callbacks) keeps the written `start` and its length, as GSAP's own pins overlap. The page itself can't freeze twice at once, so it freezes only for the part of that window the other scene hasn't already frozen; positions (`resolveScrollPosition`, same-page links, cover layers and pins) follow the page.
 
