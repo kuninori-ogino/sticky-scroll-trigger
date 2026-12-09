@@ -470,6 +470,8 @@ If surviving layers' freeze windows change after kill, GSAP's cached `start`/`en
 
 A kill keeps the content on screen where it is: the scroll position takes up the dwell that comes out. After the instance's last kill, or any of its kills in a `gsap.matchMedia()` switch, a layer or pin registered on the same shared container in that task (the next breakpoint's setup, say) keeps the scroll where GSAP leaves it instead, as with GSAP's own pins: the content moves by the dwell that changed above it. `kill(false)` and `once: true` remove a layer the same way `kill()` does, so GSAP's pin spacer isn't left behind and scrolling back up shows no gap where the dwell was.
 
+Reverting a `gsap.context()` and rerunning its setup in the same task (from a `resize` handler, say) can still move the content in Firefox, and in Safari near the end of the page, as GSAP's own pins often do in every browser. With GSAP 3.15.1, a `gsap.matchMedia()` switch that runs the same setup leaves the content in place in every browser; with earlier versions the switch can move it too.
+
 ### `destroy()`
 
 Tears down the controller, restores the original DOM layout, and reverts z-order changes from `createOverlapScroll`. This is also the only entry point that can clean up cover layers that were never passed to `ScrollTrigger.create()`.
