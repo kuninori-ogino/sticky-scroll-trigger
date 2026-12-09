@@ -41,6 +41,10 @@ const makeOwnClassSelf = () => {
   return Object.create(OwnScrollTrigger.prototype) as ScrollTrigger;
 };
 
+// Every class makeClass hands out. The library keeps the classes it has seen, an earlier test's
+// included, and reads their scroll state, so each test starts with them all at rest.
+const madeClasses: object[] = [];
+
 // A ScrollTrigger class whose refresh the test runs. getScrollFunc() holds GSAP's scroll record.
 const makeClass = (scroller: { rec?: unknown }) => {
   const listeners: (() => unknown)[] = [];
@@ -82,6 +86,8 @@ const makeClass = (scroller: { rec?: unknown }) => {
 
     if (complete) [...refreshListeners].forEach((callback) => callback());
   };
+
+  madeClasses.push(Cls);
 
   return { Cls, listeners, gsapRefresh };
 };
@@ -137,6 +143,9 @@ beforeEach(() => {
   clock += 1e6;
   vi.spyOn(performance, 'now').mockImplementation(() => clock);
   FakeScrollTrigger.refresh.mockClear();
+  madeClasses.forEach((Cls) => {
+    Object.assign(Cls, { scrolling: false, isUpdating: false, isRefreshing: false });
+  });
   // Cleared alongside the body each setup() swaps out, so a stylesheet one test installs can't
   // reach the next one.
   document.head.innerHTML = '';
@@ -2355,16 +2364,11 @@ describe('measuring at scroll 0', () => {
 
     carried(query('.inside'), 100);
     Cls.isRefreshing = true;
+    vars.onRefreshInit?.(self);
+    window.scrollTo({ top: 1200, behavior: 'instant' });
 
-    try {
-      vars.onRefreshInit?.(self);
-      window.scrollTo({ top: 1200, behavior: 'instant' });
-
-      // 100 at 0, plus the Scene's dwell; 300 more as it sits.
-      expect(controller.resolveScrollPosition(query('.inside'), 'top top')).toBe(200);
-    } finally {
-      Cls.isRefreshing = false;
-    }
+    // 100 at 0, plus the Scene's dwell; 300 more as it sits.
+    expect(controller.resolveScrollPosition(query('.inside'), 'top top')).toBe(200);
   });
 
   // The catch-up keeps the content at the scroll it is at; only the measurement after it reads at
@@ -2385,12 +2389,7 @@ describe('measuring at scroll 0', () => {
     scrolls = [];
     vars[1].onKill?.(self);
     Cls.isRefreshing = true;
-
-    try {
-      vars[0].onRefreshInit?.(self);
-    } finally {
-      Cls.isRefreshing = false;
-    }
+    vars[0].onRefreshInit?.(self);
 
     // Back to the record the catch-up moved up by the dwell taken out.
     expect(scrolls).toEqual([0, 1100]);
@@ -2412,12 +2411,7 @@ describe('measuring at scroll 0', () => {
     vars[1].onRefreshInit?.(self);
     vars[0].onKill?.(self);
     Cls.isRefreshing = true;
-
-    try {
-      vars[1].onRefreshInit?.(self);
-    } finally {
-      Cls.isRefreshing = false;
-    }
+    vars[1].onRefreshInit?.(self);
 
     const host = Array.from(document.querySelectorAll<HTMLElement>('*'))
       .find((el) => el.getAttributeNames().some((name) => name.startsWith('data-sst')))!;
@@ -2448,17 +2442,12 @@ describe('measuring at scroll 0', () => {
     });
 
     Cls.isRefreshing = true;
+    vars.onRefreshInit?.(self);
+    window.scrollTo({ top: 1200, behavior: 'instant' });
+    nest = true;
+    controller.refresh();
 
-    try {
-      vars.onRefreshInit?.(self);
-      window.scrollTo({ top: 1200, behavior: 'instant' });
-      nest = true;
-      controller.refresh();
-
-      expect(scroll).toBe(1200);
-    } finally {
-      Cls.isRefreshing = false;
-    }
+    expect(scroll).toBe(1200);
   });
 
   // The measurement's way back stays the page's, wherever the function scrolled to.
