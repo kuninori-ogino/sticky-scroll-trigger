@@ -9,6 +9,7 @@ import {
   insertSpacers,
   isMovingDom,
   isLifted,
+  isShown,
   liftAboveStickyWrapper,
   measureDocumentHeightWithoutPinRanges,
   measureDocumentMaxScroll,
@@ -126,6 +127,36 @@ describe('describeElement', () => {
 
   it('falls back to just the tag name when there is no id or class', () => {
     expect(describeElement(document.createElement('div'))).toBe('<div>');
+  });
+});
+
+describe('isShown', () => {
+  it('is true for an element on the page, display: contents included', () => {
+    document.body.innerHTML = '<div class="outer"><div class="inner" style="display: contents"></div></div>';
+    expect(isShown(document.querySelector('.outer')!)).toBe(true);
+    expect(isShown(document.querySelector('.inner')!)).toBe(true);
+  });
+
+  it('is false once the element is taken off the page', () => {
+    document.body.innerHTML = '<div class="outer"></div>';
+
+    const el = document.querySelector('.outer')!;
+
+    el.remove();
+    expect(isShown(el)).toBe(false);
+  });
+
+  it('is false under a display: none of its own or an ancestor\'s', () => {
+    document.body.innerHTML = '<div class="outer"><div class="inner"></div></div>';
+
+    const outer = document.querySelector<HTMLElement>('.outer')!;
+    const inner = document.querySelector<HTMLElement>('.inner')!;
+
+    inner.style.display = 'none';
+    expect(isShown(inner)).toBe(false);
+    inner.style.display = '';
+    outer.style.display = 'none';
+    expect(isShown(inner)).toBe(false);
   });
 });
 

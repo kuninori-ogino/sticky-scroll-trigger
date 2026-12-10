@@ -46,6 +46,17 @@ export const describeElement = (el: HTMLElement): string => {
   return `<${el.tagName.toLowerCase()}${id}${cls}>`;
 };
 
+// Not from getClientRects(): a display: contents element has none and is still shown.
+export const isShown = (el: Element): boolean => {
+  if (!el.isConnected) return false;
+
+  for (let node: Element | null = el; node; node = node.parentElement) {
+    if (getComputedStyle(node).display === 'none') return false;
+  }
+
+  return true;
+};
+
 // Computes an element's absolute top position in the document via the offsetParent chain
 // (unlike getBoundingClientRect, this is unaffected by sticky pinning or transforms).
 // offsetTop excludes the offsetParent's top border width, so clientTop is added back at each step.

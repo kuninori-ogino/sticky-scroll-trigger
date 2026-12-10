@@ -6534,6 +6534,77 @@ describe('a kill followed by a GSAP refresh in the same task', () => {
       expect(scrollTo).not.toHaveBeenCalled();
     });
 
+    // A route change: the page leaves, and the router scrolls, in the task that killed the layers.
+    it('leaves the scroll to the app when the container has left the page before the keep', async () => {
+      const { Cls } = makeClass({ rec: 0 });
+      const { controller, vars, self } = setupScenes(Cls);
+      const scrollTo = followScrollTo(2500);
+
+      vars.forEach((layerVars) => layerVars.onKill?.(self));
+      controller.destroy();
+      query('.host').remove();
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      await flushMicrotasks();
+
+      expect(scrollTops(scrollTo)).toEqual([0]);
+    });
+
+    // A Suspense boundary showing its fallback hides its content's top element, the container here.
+    it('leaves the scroll to the browser when the container itself is hidden before the keep', async () => {
+      const { Cls } = makeClass({ rec: 0 });
+      const { controller, vars, self } = setupScenes(Cls);
+      const scrollTo = followScrollTo(2500);
+
+      vars.forEach((layerVars) => layerVars.onKill?.(self));
+      controller.destroy();
+      query('.root').style.display = 'none';
+      await flushMicrotasks();
+
+      expect(scrollTo).not.toHaveBeenCalled();
+    });
+
+    // The next page's setup refreshes GSAP in the same task.
+    it('leaves GSAP\'s record alone when the container has left the page before GSAP refreshes', () => {
+      const scroller = { rec: 2500 };
+      const { Cls, gsapRefresh } = makeClass(scroller);
+      const { vars, self } = setupScenes(Cls);
+
+      followScrollTo(2500);
+      vars.forEach((layerVars) => layerVars.onKill?.(self));
+      query('.host').remove();
+      gsapRefresh();
+
+      expect(scroller.rec).toBe(2500);
+    });
+
+    // Inside GSAP's refresh, the kill moves the record at once.
+    it('leaves GSAP\'s record alone for a kill inside its refresh once the container has left the page', () => {
+      const scroller = { rec: 2500 };
+      const { Cls } = makeClass(scroller);
+      const { vars, self } = setupScenes(Cls);
+
+      followScrollTo(2500);
+      query('.host').remove();
+      Cls.isRefreshing = true;
+      vars.forEach((layerVars) => layerVars.onKill?.(self));
+
+      expect(scroller.rec).toBe(2500);
+    });
+
+    // Not the last kill: the batch's rebuild keeps the content, through refresh().
+    it('leaves the scroll to the app for the batch\'s rebuild once the container has left the page', async () => {
+      const { Cls } = makeClass({ rec: 2500 });
+      const { vars, self } = setupScenes(Cls);
+      const scrollTo = followScrollTo(2500);
+
+      vars[0].onKill?.(self);
+      vars[1].onKill?.(self);
+      query('.host').remove();
+      await flushMicrotasks();
+
+      expect(scrollTo).not.toHaveBeenCalled();
+    });
+
     // A gsap.context revert and re-run with an instance per run.
     it('leaves the scroll alone when a new instance on the container registers in the task', async () => {
       const { Cls } = makeClass({ rec: 2500 });

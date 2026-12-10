@@ -12,6 +12,7 @@ import {
   fitPinBoxes,
   insertSpacers,
   isMovingDom,
+  isShown,
   liftAboveStickyWrapper,
   logicalNextSibling,
   logicalParent,
@@ -1875,6 +1876,10 @@ export default class StickyScrollTrigger {
     position: ContentPosition,
     cls: ScrollTriggerClass | null = this.#scrollTriggerClass,
   ): void {
+    // A container off the page or hidden leaves no content to keep: the scroll stays where the
+    // app or the browser put it, as with GSAP's pins.
+    if (!isShown(this.#rootElement)) return;
+
     const target = this.#keptScrollTop(position);
     const record = scrollRecord(this.#scrollTriggerClass);
 
