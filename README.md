@@ -94,7 +94,7 @@ ScrollTrigger.create(
 sticky.refresh();
 ```
 
-Registration order doesn't matter. `refresh()` sorts trigger elements by DOM order internally and builds the nesting from that, so you're free to register different effect types in separate loops.
+Registration order doesn't matter. `refresh()` sorts trigger elements by DOM order internally and builds the nesting from that, so you're free to register different effect types in separate loops. After the page has loaded (on a client-side route change, say), this holds from the frame after GSAP first measures the new triggers: as GSAP does after creating a pin, a ScrollTrigger made from a `createStickyTrigger` or `createOverlapScroll` result queues a `ScrollTrigger.refresh()` for that frame, which waits for a scroll in progress to end.
 
 ### Calling refresh
 

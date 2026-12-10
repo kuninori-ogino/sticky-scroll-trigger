@@ -31,8 +31,8 @@ class FakeScrollTrigger {
 
 const makeFakeSelf = () => Object.create(FakeScrollTrigger.prototype) as ScrollTrigger;
 
-// For a pin's first onRefreshInit outside a GSAP refresh: the refresh it queues lands on a class
-// of its own, not on FakeScrollTrigger.refresh in whichever test runs a frame later.
+// For a pin's or layer's first onRefreshInit outside a GSAP refresh: the refresh it queues lands
+// on a class of its own, not on FakeScrollTrigger.refresh in whichever test runs a frame later.
 const makeOwnClassSelf = () => {
   class OwnScrollTrigger {
     static refresh = vi.fn();
@@ -3322,7 +3322,19 @@ describe('createStickyPin\'s onKill/onRefreshInit', () => {
 });
 
 // See #queueRefreshAllOnCreate.
-describe('createStickyPin\'s refresh after creation', () => {
+describe.each([
+  ['createStickyPin', (controller: StickyScrollTrigger) => controller.createStickyPin({
+    trigger: query('.inside'),
+    endTrigger: query('.scene'),
+  })],
+  ['createStickyTrigger', (controller: StickyScrollTrigger) => controller.createStickyTrigger({
+    trigger: query('.scene'),
+    end: '+=100',
+  })],
+  ['createOverlapScroll', (controller: StickyScrollTrigger) => controller.createOverlapScroll({
+    trigger: query('.scene'),
+  })],
+])('%s\'s refresh after creation', (_name, create) => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'setTimeout', 'clearTimeout'] });
   });
@@ -3331,17 +3343,17 @@ describe('createStickyPin\'s refresh after creation', () => {
     vi.useRealTimers();
   });
 
-  const setupPin = () => {
+  const setupCreated = () => {
     const { query, controller } = setup();
     const { Cls, listeners, gsapRefresh } = makeClass({ rec: 0 });
     const self = Object.create(Cls.prototype) as ScrollTrigger;
-    const vars = controller.createStickyPin({ trigger: query('.inside'), endTrigger: query('.scene') });
+    const vars = create(controller);
 
     return { query, controller, Cls, self, vars, listeners, gsapRefresh };
   };
 
   it('refreshes GSAP once on the frame after the ScrollTrigger is created', () => {
-    const { Cls, self, vars } = setupPin();
+    const { Cls, self, vars } = setupCreated();
 
     vars.onRefreshInit?.(self);
     expect(Cls.refresh).not.toHaveBeenCalled();
@@ -3352,7 +3364,7 @@ describe('createStickyPin\'s refresh after creation', () => {
 
   // GSAP queues it from its constructor only.
   it('queues nothing on a later call outside a GSAP refresh', () => {
-    const { Cls, self, vars } = setupPin();
+    const { Cls, self, vars } = setupCreated();
 
     vars.onRefreshInit?.(self);
     vars.onRefreshInit?.(self);
@@ -3363,9 +3375,9 @@ describe('createStickyPin\'s refresh after creation', () => {
     expect(Cls.refresh).toHaveBeenCalledTimes(1);
   });
 
-  // Even one that skips the pin, as a kill's catch-up skips a killed or disabled one.
+  // Even one that skips this trigger, as a kill's catch-up skips a killed or disabled one.
   it('a GSAP refresh before the frame cancels it, and it stops listening', () => {
-    const { Cls, self, vars, listeners, gsapRefresh } = setupPin();
+    const { Cls, self, vars, listeners, gsapRefresh } = setupCreated();
 
     vars.onRefreshInit?.(self);
     gsapRefresh(true, true);
@@ -3377,7 +3389,7 @@ describe('createStickyPin\'s refresh after creation', () => {
 
   // GSAP's dispatch maps over the live listener array.
   it('keeps GSAP\'s dispatch from skipping the listener after it', () => {
-    const { Cls, self, vars, gsapRefresh } = setupPin();
+    const { Cls, self, vars, gsapRefresh } = setupCreated();
     const next = vi.fn();
 
     vars.onRefreshInit?.(self);
@@ -3388,7 +3400,7 @@ describe('createStickyPin\'s refresh after creation', () => {
   });
 
   it('stops listening for GSAP refreshes once it has refreshed', () => {
-    const { Cls, self, vars, listeners } = setupPin();
+    const { Cls, self, vars, listeners } = setupCreated();
 
     vars.onRefreshInit?.(self);
     expect(listeners).toHaveLength(1);
@@ -3398,8 +3410,8 @@ describe('createStickyPin\'s refresh after creation', () => {
     expect(listeners).toHaveLength(0);
   });
 
-  it('pins created in the same task share one refresh', () => {
-    const { query, controller, Cls, self, vars, gsapRefresh } = setupPin();
+  it('shares one refresh with a pin created in the same task', () => {
+    const { query, controller, Cls, self, vars, gsapRefresh } = setupCreated();
     const second = controller.createStickyPin({ trigger: query('.outside') });
 
     Cls.refresh.mockImplementation(() => gsapRefresh(true, true));
@@ -3412,7 +3424,7 @@ describe('createStickyPin\'s refresh after creation', () => {
   });
 
   it('queues nothing when first called inside a GSAP refresh', () => {
-    const { Cls, self, vars } = setupPin();
+    const { Cls, self, vars } = setupCreated();
 
     // As GSAP's refresh dispatches it.
     Cls.isRefreshing = true;
@@ -3425,7 +3437,7 @@ describe('createStickyPin\'s refresh after creation', () => {
   });
 
   it('waits for the end of a scroll GSAP reports', () => {
-    const { Cls, self, vars } = setupPin();
+    const { Cls, self, vars } = setupCreated();
 
     Cls.scrolling = true;
     vars.onRefreshInit?.(self);
@@ -3439,7 +3451,7 @@ describe('createStickyPin\'s refresh after creation', () => {
   });
 
   it('a GSAP refresh during the scroll cancels it', () => {
-    const { Cls, self, vars, gsapRefresh } = setupPin();
+    const { Cls, self, vars, gsapRefresh } = setupCreated();
 
     Cls.scrolling = true;
     vars.onRefreshInit?.(self);
@@ -3452,14 +3464,14 @@ describe('createStickyPin\'s refresh after creation', () => {
   });
 
   it('refreshes nothing after destroy(), before the frame or during the scroll', () => {
-    const before = setupPin();
+    const before = setupCreated();
 
     before.vars.onRefreshInit?.(before.self);
     before.controller.destroy();
     vi.advanceTimersToNextFrame();
     expect(before.Cls.refresh).not.toHaveBeenCalled();
 
-    const during = setupPin();
+    const during = setupCreated();
 
     during.Cls.scrolling = true;
     during.vars.onRefreshInit?.(during.self);
@@ -5610,6 +5622,7 @@ describe('nestedStickyOptimization', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   const setupPinned = (nestedStickyOptimization: 'always' | 'off') => {
@@ -5943,17 +5956,12 @@ describe('nestedStickyOptimization', () => {
   // A pin destroy() unwraps after unregistering must not register the instance again: it would
   // keep the page's table and GSAP listeners alive for an instance that's gone.
   it('stays unregistered once destroy() has unwrapped its pins', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame'] });
+
     const { controller } = setupPinned('always');
-    const add = vi.fn();
-
     // A class of its own, so the table can't take it for one it already listens to.
-    class OtherScrollTrigger {
-      static refresh = vi.fn();
-
-      static addEventListener = add;
-
-      static removeEventListener = vi.fn();
-    }
+    const { Cls, listeners } = makeClass({ rec: 0 });
+    const add = vi.spyOn(Cls, 'addEventListener');
 
     controller.destroy();
     document.body.insertAdjacentHTML(
@@ -5964,11 +5972,15 @@ describe('nestedStickyOptimization', () => {
     const other = new StickyScrollTrigger(query('.other'), { nestedStickyOptimization: 'off' });
     const vars = other.createStickyTrigger({ trigger: query('.otherScene'), end: '+=100' });
 
-    vars.onRefreshInit?.(Object.create(OtherScrollTrigger.prototype) as ScrollTrigger);
+    vars.onRefreshInit?.(Object.create(Cls.prototype) as ScrollTrigger);
     other.destroy();
 
-    // With no instance using the table left, nothing is added to GSAP.
-    expect(add).not.toHaveBeenCalled();
+    // With no instance using the table left, the only listener is the refresh the layer's creation
+    // queued, gone on the next frame.
+    expect(add.mock.calls.map(([type]) => type)).toEqual(['refreshInit']);
+    vi.advanceTimersToNextFrame();
+    expect(listeners).toHaveLength(0);
+    expect(Cls.refresh).not.toHaveBeenCalled();
   });
 
   it('rejects a value other than auto, always or off', () => {

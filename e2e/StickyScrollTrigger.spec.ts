@@ -3048,6 +3048,45 @@ test('a pin created mid-scroll leaves GSAP\'s refresh until the scroll stops', a
     .toEqual(atTop);
 });
 
+// GSAP measures a new trigger alone, so a Scene layer created after load leaves its dwell out of
+// the triggers below it created earlier. Its onRefreshInit queues the refresh a GSAP pin gets
+// after creation.
+interface LayerCreateAfterLoadWindow {
+  __ready: boolean;
+  __refreshes: () => number;
+  __create: () => number[][];
+  __windows: () => number[][];
+  __refreshAll: () => void;
+  __frames: (n: number) => Promise<void>;
+}
+
+test('layers created after load out of DOM order get their windows from the next frame', async ({
+  page,
+}) => {
+  await page.goto('/fixtures/layerCreateAfterLoad.html');
+  await page.waitForFunction(() => (window as never as LayerCreateAfterLoadWindow).__ready);
+
+  const result = await page.evaluate(async () => {
+    const w = window as never as LayerCreateAfterLoadWindow;
+    const before = w.__refreshes();
+    const created = w.__create();
+
+    await w.__frames(2);
+
+    const settled = w.__windows();
+    const refreshes = w.__refreshes() - before;
+
+    w.__refreshAll();
+
+    return { created, settled, refreshes, refreshed: w.__windows() };
+  });
+
+  // As GSAP first measures them.
+  expect(result.created).not.toEqual(result.refreshed);
+  expect(result.settled).toEqual(result.refreshed);
+  expect(result.refreshes).toBe(1);
+});
+
 // scenario.html no longer manually binds refreshInit (see the earlier commit removing it), relying
 // solely on this module's own onRefreshInit auto-binding (createAutoRefreshHandler). That binding
 // has to run before GSAP recomputes each trigger's start/end during a resize-triggered refresh;

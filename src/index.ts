@@ -527,9 +527,9 @@ export default class StickyScrollTrigger {
     this.#settleWhenAtRest();
   }
 
-  // Runs what was held for the end of the scroll (a kill's catch-up, a new pin's refresh) once
-  // GSAP no longer reports one: the last kill's teardown first, so the batch's GSAP refresh
-  // measures without it.
+  // Runs what was held for the end of the scroll (a kill's catch-up, a new pin's or layer's
+  // refresh) once GSAP no longer reports one: the last kill's teardown first, so the batch's GSAP
+  // refresh measures without it.
   #settleWhenAtRest(): void {
     if (this.#destroyed || this.#restTimer !== null) return;
 
@@ -767,7 +767,8 @@ export default class StickyScrollTrigger {
   // ordering without writing ScrollTrigger.addEventListener('refreshInit', refresh) themselves.
   // Every layer's handler can refresh: GSAP runs all refreshInit listeners before it measures
   // anything, so a callback with no refresh() after it would leave its layout changes out of the
-  // freeze window.
+  // freeze window. The handler also queues the refresh a GSAP pin gets after creation (see
+  // #queueRefreshAllOnCreate).
   #createAutoRefreshHandler(
     userOnRefreshInit: ScrollTrigger.Vars['onRefreshInit'],
   ): ScrollTrigger.Vars['onRefreshInit'] {
@@ -844,7 +845,7 @@ export default class StickyScrollTrigger {
       return restoreDormancy ? revertAfterMeasure(restoreDormancy, result) : result;
     };
 
-    return (self) => asLayerHandler(() => handle(self));
+    return this.#queueRefreshAllOnCreate((self) => asLayerHandler(() => handle(self)));
   }
 
   // Starts watching for the rest of GSAP's refresh, or drops what this instance's own refresh()
@@ -2455,18 +2456,18 @@ export default class StickyScrollTrigger {
         this.#disarmIfEmpty();
         onKill?.(self);
       }),
-      onRefreshInit: this.#queueRefreshAllOnCreate(
-        this.#createAutoRefreshHandler(rest.onRefreshInit),
-      ),
+      onRefreshInit: this.#createAutoRefreshHandler(rest.onRefreshInit),
     };
   }
 
   // GSAP refreshes every trigger after creating a pin (ScrollTrigger.js:1961,
-  // `pin && _queueRefreshAll()`). Ours passes no pin, so a pin created mid-page would keep the
-  // window measured at that scroll until the next GSAP refresh. GSAP's refresh is forced and stops
-  // a fling; this one waits for the scroll to end. A GSAP refresh before then cancels it.
+  // `pin && _queueRefreshAll()`), and a Scene or Cover layer would be one in GSAP. Ours pass no
+  // pin, so until the next GSAP refresh a pin created mid-page keeps the window measured at that
+  // scroll, and a Scene layer created after load leaves its dwell out of the triggers below it
+  // created earlier. GSAP's refresh is forced and stops a fling; this one waits for the scroll to
+  // end. A GSAP refresh before then cancels it.
   #queueRefreshAllOnCreate(
-    handler: ScrollTrigger.Vars['onRefreshInit'],
+    handler: (self: ScrollTrigger) => unknown,
   ): ScrollTrigger.Vars['onRefreshInit'] {
     let created = false;
     let queued = false;
@@ -2478,7 +2479,7 @@ export default class StickyScrollTrigger {
         queued = true;
 
         // Any GSAP refresh cancels it, a kill's catch-up included, which skips a killed or
-        // disabled pin.
+        // disabled trigger.
         const onGsapRefresh = () => {
           queued = false;
         };
@@ -2499,7 +2500,7 @@ export default class StickyScrollTrigger {
 
       created = true;
 
-      return handler?.(self);
+      return handler(self);
     };
   }
 
