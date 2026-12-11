@@ -6929,6 +6929,7 @@ describe('a kill followed by a GSAP refresh in the same task', () => {
 
       expect(livePaddings()).toHaveLength(2);
       expect(scrollTops(scrollTo)).toEqual([2400]);
+      controller.destroy();
     });
 
     // That function scrolls too, which mid-fling would stop it.
