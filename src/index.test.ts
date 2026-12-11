@@ -2367,8 +2367,12 @@ describe('measuring at scroll 0', () => {
     vars.onRefreshInit?.(self);
     window.scrollTo({ top: 1200, behavior: 'instant' });
 
+    const position = controller.resolveScrollPosition(query('.inside'), 'top top');
+
+    Cls.isRefreshing = false;
+
     // 100 at 0, plus the Scene's dwell; 300 more as it sits.
-    expect(controller.resolveScrollPosition(query('.inside'), 'top top')).toBe(200);
+    expect(position).toBe(200);
   });
 
   // The catch-up keeps the content at the scroll it is at; only the measurement after it reads at
@@ -2390,6 +2394,7 @@ describe('measuring at scroll 0', () => {
     vars[1].onKill?.(self);
     Cls.isRefreshing = true;
     vars[0].onRefreshInit?.(self);
+    Cls.isRefreshing = false;
 
     // Back to the record the catch-up moved up by the dwell taken out.
     expect(scrolls).toEqual([0, 1100]);
@@ -2412,6 +2417,7 @@ describe('measuring at scroll 0', () => {
     vars[0].onKill?.(self);
     Cls.isRefreshing = true;
     vars[1].onRefreshInit?.(self);
+    Cls.isRefreshing = false;
 
     const host = Array.from(document.querySelectorAll<HTMLElement>('*'))
       .find((el) => el.getAttributeNames().some((name) => name.startsWith('data-sst')))!;
@@ -2446,6 +2452,7 @@ describe('measuring at scroll 0', () => {
     window.scrollTo({ top: 1200, behavior: 'instant' });
     nest = true;
     controller.refresh();
+    Cls.isRefreshing = false;
 
     expect(scroll).toBe(1200);
   });
@@ -6599,6 +6606,7 @@ describe('a kill followed by a GSAP refresh in the same task', () => {
       query('.host').remove();
       Cls.isRefreshing = true;
       vars.forEach((layerVars) => layerVars.onKill?.(self));
+      Cls.isRefreshing = false;
 
       expect(scroller.rec).toBe(2500);
     });
