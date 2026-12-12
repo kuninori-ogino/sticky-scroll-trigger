@@ -154,6 +154,9 @@ beforeEach(() => {
 // A query helper reused across tests. Since document.body.innerHTML is swapped out each time,
 // there's no need to redefine this per test.
 const query = (sel: string) => document.querySelector<HTMLElement>(sel)!;
+// A built pin's wrappers from its trigger: outer{ inner{ clickable{ trigger } } }.
+const pinInner = (trigger: HTMLElement) => trigger.parentElement!.parentElement!;
+const pinOuter = (trigger: HTMLElement) => pinInner(trigger).parentElement!;
 // The Scene paddings still holding a level's place. A kill that only removes layers leaves each
 // killed level in the DOM, static with a 0px padding.
 const livePaddings = () => Array.from(
@@ -339,8 +342,8 @@ describe('trigger containment', () => {
 
       expect(query('.root').style.position).not.toBe('sticky');
 
-      // The wrapping too, not just the sticky: outer is two levels up from a wrapped trigger, so
-      // this walks the chain rather than naming a level.
+      // The wrapping too, not just the sticky: outer is several levels up from a wrapped trigger,
+      // so this walks the chain rather than naming a level.
       for (let node = query('.root').parentElement; node; node = node.parentElement) {
         expect(node.style.contain).toBe('');
       }
@@ -1835,7 +1838,7 @@ describe('measuring while a pin is stuck', () => {
     return new StickyScrollTrigger(query('.root'));
   };
 
-  const range = (trigger: HTMLElement) => trigger.parentElement!.style.height;
+  const range = (trigger: HTMLElement) => pinInner(trigger).style.height;
 
   it('refresh() measures a pin inside an earlier pin\'s trigger with that pin reset', () => {
     const controller = setupNestedPins();
@@ -2743,7 +2746,7 @@ describe('createStickyPin()', () => {
     controller.createStickyPin({ trigger, endTrigger: query('.scene') });
     controller.refresh();
 
-    const outer = trigger.parentElement!.parentElement!;
+    const outer = pinOuter(trigger);
 
     expect(outer.style.height).toBe('112.5px');
 
@@ -2762,7 +2765,7 @@ describe('createStickyPin()', () => {
     }],
     ['reading outer\'s height', (trigger: HTMLElement) => {
       trigger.getClientRects = () => [] as unknown as DOMRectList;
-      Object.defineProperty(trigger.parentElement!.parentElement!, 'offsetHeight', {
+      Object.defineProperty(pinOuter(trigger), 'offsetHeight', {
         get: () => {
           throw new Error('read failed');
         },
@@ -2778,7 +2781,7 @@ describe('createStickyPin()', () => {
     controller.createStickyPin({ trigger, endTrigger: query('.scene') });
     controller.refresh();
 
-    const inner = trigger.parentElement!;
+    const inner = pinInner(trigger);
     const outer = inner.parentElement!;
     const before = [outer.getAttribute('style'), inner.style.height];
 
@@ -2804,7 +2807,7 @@ describe('createStickyPin()', () => {
 
       // Read as a position clause instead, the '%' would resolve against the endTrigger's own
       // height, which is 0 here, collapsing the spacer.
-      expect(trigger.parentElement!.style.height).toBe(`${window.innerHeight}px`);
+      expect(pinInner(trigger).style.height).toBe(`${window.innerHeight}px`);
     });
 
     // The distance counts from where the pin engages, which the top option moves, so it stays a
@@ -2817,7 +2820,7 @@ describe('createStickyPin()', () => {
       controller.refresh();
 
       expect(trigger.style.top).toBe('30px');
-      expect(trigger.parentElement!.style.height).toBe('400px');
+      expect(pinInner(trigger).style.height).toBe('400px');
     });
 
     it('extends the range by trigger\'s bottom margin', () => {
@@ -2828,7 +2831,7 @@ describe('createStickyPin()', () => {
       controller.createStickyPin({ trigger, endTrigger: query('.scene'), end: '+=400' });
       controller.refresh();
 
-      expect(trigger.parentElement!.style.height).toBe('450px');
+      expect(pinInner(trigger).style.height).toBe('450px');
     });
 
     // With a top of 30, '+=1e2' gives 100px as a dwell and 130px as a clause. #planPinLayers
@@ -2840,8 +2843,8 @@ describe('createStickyPin()', () => {
       controller.createStickyPin({ trigger: query('.scene'), end: '+=-28' });
       controller.refresh();
 
-      expect(query('.inside').parentElement!.style.height).toBe('100px');
-      expect(query('.scene').parentElement!.style.height).toBe('0px');
+      expect(pinInner(query('.inside')).style.height).toBe('100px');
+      expect(pinInner(query('.scene')).style.height).toBe('0px');
     });
   });
 
@@ -2856,7 +2859,7 @@ describe('createStickyPin()', () => {
     controller.createStickyPin({ trigger, end: 'top bottom' });
     controller.refresh();
 
-    expect(trigger.parentElement!.style.height).toBe('130px');
+    expect(pinInner(trigger).style.height).toBe('130px');
   });
 
   // How long a pin against itself holds depends on layout, so the duration is e2e's job.
@@ -3093,7 +3096,7 @@ describe('createStickyPin()', () => {
     controller.refresh();
     controller.refresh();
 
-    const inner = trigger.parentElement!;
+    const inner = pinInner(trigger);
     const outer = inner.parentElement!;
 
     // If it were wrapped twice, outer's own parent would show the same nesting again,
@@ -3690,7 +3693,7 @@ describe('cover z-order lift re-sync', () => {
     controller.createStickyPin({ trigger: pinned, endTrigger: query('.base') });
     controller.refresh();
 
-    const outer = pinned.parentElement!.parentElement!;
+    const outer = pinOuter(pinned);
 
     expect(outer.style.position).toBe('relative');
     expect(outer.style.zIndex).toBe('1');
@@ -3726,7 +3729,7 @@ describe('cover z-order lift re-sync', () => {
     controller.createStickyPin({ trigger: query('.cover'), endTrigger: query('.base') });
     controller.refresh();
 
-    const outer = query('.cover').parentElement!.parentElement!;
+    const outer = pinOuter(query('.cover'));
 
     expect(outer.style.position).toBe('relative');
     expect(outer.style.zIndex).toBe('1');
@@ -3775,7 +3778,7 @@ describe('a cover registered after the structure is built', () => {
     expect(() => controller.createOverlapScroll({ trigger: query('.base'), cover: query('.pinned') }))
       .not.toThrow();
 
-    const outer = query('.pinned').parentElement!.parentElement!;
+    const outer = pinOuter(query('.pinned'));
 
     expect(outer.style.zIndex).toBe('1');
     expect(query('.pinned').style.zIndex).toBe('');
@@ -3831,7 +3834,7 @@ describe('a cover registered after the structure is built', () => {
     other.refresh();
     controller.refresh();
 
-    expect(query('.pinned').parentElement!.parentElement!.style.zIndex).toBe('1');
+    expect(pinOuter(query('.pinned')).style.zIndex).toBe('1');
     expect(query('.after').style.zIndex).toBe('1');
   });
 
@@ -3860,7 +3863,7 @@ describe('a cover registered after the structure is built', () => {
 
     controller.refresh();
 
-    const outer = query('.pinned').parentElement!.parentElement!;
+    const outer = pinOuter(query('.pinned'));
     const wrapper = outer.parentElement!;
 
     expect(wrapper.parentElement).toBe(query('.root'));
@@ -4069,7 +4072,7 @@ describe('\'max\' end keyword', () => {
     });
     controller.refresh();
 
-    expect(trigger.parentElement!.style.height).toBe('400px');
+    expect(pinInner(trigger).style.height).toBe('400px');
   });
 
   // Pins are measured before any Scene/Cover wrapper goes back on sticky, and a pin's own end
@@ -4194,7 +4197,7 @@ describe('\'max\' end keyword', () => {
     controller.refresh();
 
     const good = query('.inside');
-    const spacer = good.parentElement!;
+    const spacer = pinInner(good);
 
     expect(good.style.position).toBe('sticky');
     expect(good.style.top).toBe('39px');
@@ -4266,7 +4269,7 @@ describe('\'max\' end keyword', () => {
     });
     controller.refresh();
 
-    const outer = good.parentElement!.parentElement!;
+    const outer = pinOuter(good);
     const offset = () => [outer.style.position, outer.style.top, outer.style.getPropertyPriority('top')];
 
     expect(offset()).toEqual(['relative', '40px', 'important']);
@@ -4313,7 +4316,7 @@ describe('\'max\' end keyword', () => {
     controller.createStickyPin({ trigger: good, endTrigger: query('.scene') });
     controller.refresh();
 
-    const outer = good.parentElement!.parentElement!;
+    const outer = pinOuter(good);
 
     rejected = true;
     offsetBy(good, 70);
@@ -4334,14 +4337,14 @@ describe('\'max\' end keyword', () => {
 
     good.getBoundingClientRect = () => {
       const moved = getComputedStyle(good).position === 'relative'
-        && good.parentElement!.parentElement!.style.display === 'contents';
+        && pinOuter(good).style.display === 'contents';
 
       return { top: moved ? 30 : 0, left: moved ? 12 : 0 } as DOMRect;
     };
 
     controller.refresh();
 
-    const { style } = good.parentElement!.parentElement!;
+    const { style } = pinOuter(good);
 
     expect([style.top, style.left]).toEqual(['30px', '12px']);
   });
@@ -4357,7 +4360,7 @@ describe('\'max\' end keyword', () => {
     controller.refresh();
     controller.refresh();
 
-    expect([good.style.position, good.parentElement!.parentElement!.style.top])
+    expect([good.style.position, pinOuter(good).style.top])
       .toEqual(['sticky', '40px']);
   });
 
@@ -4372,7 +4375,7 @@ describe('\'max\' end keyword', () => {
     controller.createStickyPin({ trigger: good, endTrigger: query('.scene') });
     controller.refresh();
 
-    const { style } = good.parentElement!.parentElement!;
+    const { style } = pinOuter(good);
 
     expect([style.position, style.zIndex, style.getPropertyPriority('top')])
       .toEqual(['relative', '1', 'important']);
@@ -4382,7 +4385,7 @@ describe('\'max\' end keyword', () => {
   it('takes the offset off outer once trigger is display: contents', () => {
     const { query, controller } = setup();
     const good = query('.inside');
-    const outer = () => good.parentElement!.parentElement!;
+    const outer = () => pinOuter(good);
 
     good.style.cssText = 'position: relative; top: 40px';
     offsetBy(good, 40);
@@ -4407,7 +4410,7 @@ describe('\'max\' end keyword', () => {
     controller.createStickyPin({ trigger: good, endTrigger: query('.scene') });
     controller.refresh();
 
-    const { style } = good.parentElement!.parentElement!;
+    const { style } = pinOuter(good);
 
     expect([style.position, style.getPropertyPriority('position')]).toEqual(['static', 'important']);
   });
@@ -4424,7 +4427,7 @@ describe('\'max\' end keyword', () => {
     good.getClientRects = () => [] as unknown as DOMRectList;
     controller.refresh();
 
-    expect(good.parentElement!.parentElement!.style.top).toBe('40px');
+    expect(pinOuter(good).style.top).toBe('40px');
   });
 
   // Still the containing block of its absolute content, unshifted, as GSAP's pin is during a
@@ -4648,7 +4651,7 @@ describe('\'max\' end keyword', () => {
     });
     controller.refresh();
 
-    const outer = good.parentElement!.parentElement!;
+    const outer = pinOuter(good);
 
     expect(outer.style.height).toBe('30px');
 
@@ -4693,7 +4696,7 @@ describe('\'max\' end keyword', () => {
     controller.createStickyPin({ trigger: query('.pin') });
     controller.refresh();
 
-    const range = query('.pin').parentElement!;
+    const range = pinInner(query('.pin'));
 
     vi.spyOn(document.documentElement, 'scrollHeight', 'get')
       .mockImplementation(() => Math.max(3000, parseFloat(range.style.height) || 0));
@@ -8237,7 +8240,7 @@ describe('an instance that measured earlier in the same GSAP refresh', () => {
     lowerDwell = 300;
     gsap.gsapRefresh(true);
 
-    expect(query('.pin').parentElement!.style.height).toBe('3300px');
+    expect(pinInner(query('.pin')).style.height).toBe('3300px');
   });
 
   // Creating instances top to bottom is the usual order, and a lower one's dwell moves the page's
@@ -8498,9 +8501,9 @@ describe('a refresh that arrives during a DOM move', () => {
     onNextConnected(layerRefresh);
     layerRefresh();
 
-    // outer{ inner{ trigger } }, with .root right above.
-    expect(structureDivs(query('.pin'))).toHaveLength(2);
-    expect(query('.pin').parentElement!.parentElement!.parentElement).toBe(query('.root'));
+    // outer{ inner{ clickable{ trigger } } }, with .root right above.
+    expect(structureDivs(query('.pin'))).toHaveLength(3);
+    expect(pinOuter(query('.pin')).parentElement).toBe(query('.root'));
     expect(Cls.refresh).not.toHaveBeenCalled();
 
     await flushMicrotasks();

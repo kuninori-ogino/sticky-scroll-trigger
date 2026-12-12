@@ -103,7 +103,7 @@
       window.__absoluteStartWindow = () => ({ start: absoluteVars.start(), end: absoluteVars.end() });
       window.__absoluteEndWindow = () => ({ start: absoluteEndVars.start(), end: absoluteEndVars.end() });
       window.__pinInnerHeight = () =>
-        document.querySelector('.pinTrigger').parentElement.offsetHeight;
+        document.querySelector('.pinTrigger').parentElement.parentElement.offsetHeight;
     </script>
   </body>
 </html>

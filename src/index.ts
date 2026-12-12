@@ -1997,8 +1997,8 @@ export default class StickyScrollTrigger {
   // since the last refresh.
   //
   // The walk starts from whatever holds cover's own place among the siblings, which is a pin's
-  // outer when cover is a pin trigger: cover sits inside outer{ inner{ cover } } by then, so
-  // starting from cover would reach cover alone.
+  // outer when cover is a pin trigger: cover sits inside the pin's wrappers (see wrapPin) by then,
+  // so starting from cover would reach cover alone.
   #liftCovers(): void {
     this.#coverLayers().forEach((layer) => {
       this.#coverRestoreByLayer.set(layer, liftAboveStickyWrapper(physicalHolder(layer.cover)));
@@ -2369,9 +2369,8 @@ export default class StickyScrollTrigger {
 
   // Pins a small element with plain position:sticky. It starts once trigger naturally arrives at
   // that position and releases once endTrigger's end clause reaches the viewport. Unlike
-  // Scene/Cover layers, this wraps trigger alone in outer{ inner{ trigger } }, so it's free of
-  // nested-sticky lag on either side of the shared container, whatever the registration or DOM
-  // order.
+  // Scene/Cover layers, this wraps trigger alone (see wrapPin), so it's free of nested-sticky lag
+  // on either side of the shared container, whatever the registration or DOM order.
   //
   // The returned Vars does nothing on the ScrollTrigger side and keeps start/end at their
   // defaults. It exists so the caller can pass it to ScrollTrigger.create() and get the hooks:

@@ -14,6 +14,7 @@ import {
   unregisterDormancyClient,
 } from './dormancy';
 import type { DormancyClient } from './dormancy';
+import { wrapPin } from './dom';
 
 // Runs the queued microtasks and the ones they queue, so a test checks what is done by the end of
 // the task.
@@ -240,6 +241,25 @@ describe('rebuildDormancy', () => {
 
     // outer holds still for 300px from 1000, so inner reaches the top at 3300 and stays to 3500.
     scrollTo(2699);
+    expect(byId('inner').style.position).toBe('relative');
+    scrollTo(2700);
+    expect(byId('inner').style.position).toBe('sticky');
+    scrollTo(4100);
+    expect(byId('inner').style.position).toBe('sticky');
+    scrollTo(4101);
+    expect(byId('inner').style.top).toBe('200px');
+  });
+
+  // A pin trigger sticks in its range box, past the wrapper with no box between them.
+  it('measures a pin trigger\'s travel in its range box', () => {
+    setupNested();
+
+    const { inner: range } = wrapPin(byId('outer'));
+
+    place(range, 1000, 400);
+    addClient([byId('outer'), byId('inner')], 'always', [byId('inner')]);
+    rebuildDormancy(gsap);
+
     expect(byId('inner').style.position).toBe('relative');
     scrollTo(2700);
     expect(byId('inner').style.position).toBe('sticky');
@@ -618,6 +638,20 @@ describe('rebuildDormancy', () => {
     rebuildDormancy(gsap);
 
     expect(byId('el').style.position).toBe('sticky');
+  });
+
+  // A page rule on every div reaches a pin's clickable wrapper too, which has no box to scroll.
+  it('doesn\'t take an element with no box for a scroll container', () => {
+    setupNested();
+
+    const { inner: range } = wrapPin(byId('outer'));
+
+    byId('outer').parentElement!.style.overflow = 'hidden';
+    place(range, 1000, 400);
+    addClient([byId('outer'), byId('inner')], 'always', [byId('inner')]);
+    rebuildDormancy(gsap);
+
+    expect(byId('inner').style.position).toBe('relative');
   });
 
   it('turns an auto client on only at 7 nested levels', () => {

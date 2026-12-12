@@ -226,11 +226,11 @@ code {
   container-type: inline-size;
 }
 
-/* createStickyPin() automatically wraps partialSticky__pin in outer{ inner{ pin } }; neither gets
-   a class name (see main.ts's createStickyPin call). outer/inner never specify a width themselves,
-   which leaves partialSticky__pin two auto-sized (shrink-to-fit) ancestors deep,
-   so a plain % width on it can't resolve against .partialSticky's width (the used width of an
-   auto-sized ancestor is indefinite during shrink-to-fit sizing, so % collapses toward 0 there).
+/* createStickyPin() automatically wraps partialSticky__pin in wrapper divs with no class name (see
+   main.ts's createStickyPin call) and no width of their own, which leaves partialSticky__pin inside
+   auto-sized (shrink-to-fit) ancestors, so a plain % width on it can't resolve against
+   .partialSticky's width (the used width of an auto-sized ancestor is indefinite during
+   shrink-to-fit sizing, so % collapses toward 0 there).
    cqw sidesteps this: it resolves against the nearest container-type ancestor directly regardless
    of what's in between, so width/font-size track however much room the flex row actually has
    (which also depends on the section's own padding, not just viewport width) instead of jumping

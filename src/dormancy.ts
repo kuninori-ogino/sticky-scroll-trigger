@@ -9,7 +9,13 @@
  * above it, whichever instance (or the page author) made it sticky.
  */
 
-import { captureInline, compareDocumentOrder, measureDocumentHeight, restoreInline } from './dom';
+import {
+  boxParent,
+  captureInline,
+  compareDocumentOrder,
+  measureDocumentHeight,
+  restoreInline,
+} from './dom';
 import {
   addGsapListener,
   isRefreshing,
@@ -164,8 +170,10 @@ const isInsideScroller = (el: HTMLElement, memo: Map<Element, boolean>): boolean
   if (known !== undefined) return known;
 
   const style = getComputedStyle(node);
-  // A fixed ancestor doesn't scroll with the page, so the window model doesn't apply either.
-  const result = style.position === 'fixed' || scrolls(style) || isInsideScroller(node, memo);
+  // A fixed ancestor doesn't scroll with the page, so the window model doesn't apply either. One
+  // with no box (a pin's clickable wrapper, which a rule on every div reaches) does neither.
+  const result = (style.display !== 'contents' && (style.position === 'fixed' || scrolls(style)))
+    || isInsideScroller(node, memo);
 
   memo.set(node, result);
 
@@ -524,7 +532,7 @@ const measureStatic = (
     const { el } = record;
     const rect = el.getBoundingClientRect();
     const computed = getComputedStyle(el);
-    const parent = el.parentElement;
+    const parent = boxParent(el);
     let containerBottom = rect.bottom + scroll;
 
     if (parent) {

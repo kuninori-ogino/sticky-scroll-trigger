@@ -165,6 +165,8 @@ const transitionOff = (el: HTMLElement) => [
   el.style.getPropertyValue('transition'),
   el.style.getPropertyPriority('transition'),
 ];
+const declared = (el: HTMLElement, property: string) =>
+  `${el.style.getPropertyValue(property)} ${el.style.getPropertyPriority(property)}`.trim();
 
 describe('wrapScene', () => {
   it('wraps inner in container{wrapper[inner], padding} and inserts it at the original position', () => {
@@ -340,7 +342,7 @@ describe('moveInto', () => {
 });
 
 describe('wrapPin', () => {
-  it('wraps trigger in outer{ inner{ trigger } } and inserts it at the original position', () => {
+  it('wraps trigger in outer{ inner{ clickable{ trigger } } } and inserts it at the original position', () => {
     document.body.innerHTML
       = '<div id="host"><i id="before"></i><div id="trigger"></div><i id="after"></i></div>';
 
@@ -354,10 +356,11 @@ describe('wrapPin', () => {
       document.getElementById('after'),
     ]);
     expect(outer.firstElementChild).toBe(inner);
-    expect(inner.firstElementChild).toBe(trigger);
+    expect(inner.children).toHaveLength(1);
+    expect(inner.firstElementChild!.firstElementChild).toBe(trigger);
   });
 
-  it('turns transitions off on outer and inner, not on trigger', () => {
+  it('turns transitions off on the wrappers, not on trigger', () => {
     document.body.innerHTML = '<div><div id="trigger"></div></div>';
 
     const trigger = document.getElementById('trigger')!;
@@ -365,23 +368,48 @@ describe('wrapPin', () => {
 
     expect(transitionOff(outer)).toEqual(['none', 'important']);
     expect(transitionOff(inner)).toEqual(['none', 'important']);
+    expect(transitionOff(trigger.parentElement!)).toEqual(['none', 'important']);
     expect(trigger.getAttribute('style')).toBeNull();
+  });
+
+  // The range runs past trigger over the content after it, which it covers wherever an ancestor
+  // paints it above that content.
+  it('leaves trigger\'s pointer-events to its own rules under a range that takes none', () => {
+    document.body.innerHTML = '<style>.off { pointer-events: none }</style>'
+      + '<div><div id="trigger"></div></div>';
+
+    const trigger = document.getElementById('trigger')!;
+
+    wrapPin(trigger);
+
+    const clickable = trigger.parentElement!;
+
+    expect(declared(clickable, 'display')).toBe('contents important');
+    expect(declared(clickable, 'pointer-events')).toBe('auto important');
+    // A rule's relative font-size on every div compounds no further than on outer and inner.
+    expect(declared(clickable, 'font-size')).toBe('inherit important');
+    expect(getComputedStyle(trigger).pointerEvents).toBe('auto');
+
+    trigger.classList.add('off');
+
+    expect(getComputedStyle(trigger).pointerEvents).toBe('none');
   });
 
   it('throws for a trigger not attached to the document', () => {
     expect(() => wrapPin(document.createElement('div'))).toThrow(/not attached to the document/);
   });
 
-  it('writes overflow and columns on outer and inner, clip-path and mask on outer, and nothing else of a rule\'s', () => {
+  it('writes overflow and columns on outer and inner, clip-path and mask on outer, pointer-events on inner, and nothing else of a rule\'s', () => {
     document.body.innerHTML = '<div><div id="trigger"></div></div>';
 
     const { outer, inner } = wrapPin(document.getElementById('trigger')!);
-    const written = (el: HTMLElement) => ['overflow', 'columns', 'clip-path', 'mask', 'padding']
-      .map((property) => `${el.style.getPropertyValue(property)} ${el.style.getPropertyPriority(property)}`.trim());
+    const written = (el: HTMLElement) => ['overflow', 'columns', 'clip-path', 'mask', 'pointer-events', 'padding']
+      .map((property) => declared(el, property));
 
     expect(written(outer))
-      .toEqual(['visible important', 'auto important', 'none important', 'none important', '']);
-    expect(written(inner)).toEqual(['visible important', 'auto important', '', '', '']);
+      .toEqual(['visible important', 'auto important', 'none important', 'none important', '', '']);
+    expect(written(inner))
+      .toEqual(['visible important', 'auto important', '', '', 'none important', '']);
   });
 
   it('unwrapPin restores the original position', () => {
@@ -642,7 +670,7 @@ describe('fitPinBoxes', () => {
     document.getElementById('host')!.style.display = 'block';
     document.head.insertAdjacentHTML(
       'beforeend',
-      '<style id="follows">div[style*=" height:"]:not([style*=" height: auto"]) > #trigger { height: 99px }</style>',
+      '<style id="follows">div[style*=" height:"]:not([style*=" height: auto"]) > div > #trigger { height: 99px }</style>',
     );
   };
 
@@ -710,7 +738,7 @@ describe('fitPinBoxes', () => {
 
     document.head.insertAdjacentHTML(
       'beforeend',
-      '<style id="follows">div[style*="height: 20px"] > #trigger { height: 10px }</style>',
+      '<style id="follows">div[style*="height: 20px"] > div > #trigger { height: 10px }</style>',
     );
     fitPinBoxes([pin]);
 

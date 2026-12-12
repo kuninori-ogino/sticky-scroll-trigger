@@ -542,12 +542,29 @@ export const unwrapCover = (wrapper: HTMLDivElement) => {
   wrapper.remove();
 };
 
-// Pin layer: wraps trigger in two levels, outer{ inner{ trigger } }. inner holds the pin range,
-// which runs far past trigger's own height; outer's own height is left to #reservePinSpace, which
-// rewrites it on every refresh. In block flow outer is a plain block, so trigger's margins and
-// floats meet the page's as they would unwrapped (fitPinBoxes carries the bottom margin past
-// the height outer holds). Its display is written all the same, so a page rule that matches it in
-// trigger's place (.col > div, say) can't make it a flex container.
+const pinClickables = new WeakSet<Element>();
+
+// The element whose box el is laid out in: its parent, or for a pin's trigger, inner past the
+// clickable wrapper, which has no box. Unlike layoutContainer, it stops at a display: contents
+// parent of the page's own, which measureStatic leaves unmodeled.
+export const boxParent = (el: Element): HTMLElement | null => {
+  const parent = el.parentElement;
+
+  return parent && pinClickables.has(parent) ? parent.parentElement : parent;
+};
+
+// Pin layer: wraps trigger in three levels, outer{ inner{ clickable{ trigger } } }. inner holds the
+// pin range, which runs far past trigger's own height; outer's own height is left to
+// #reservePinSpace, which rewrites it on every refresh. In block flow outer is a plain block, so
+// trigger's margins and floats meet the page's as they would unwrapped (fitPinBoxes carries the
+// bottom margin past the height outer holds). Its display is written all the same, so a page rule
+// that matches it in trigger's place (.col > div, say) can't make it a flex container.
+//
+// inner takes no pointer events: an ancestor that's positioned, transformed or a flex or grid item
+// paints the range above the content after it, where it would take the clicks. clickable has no
+// box, so trigger still sticks in inner; it hands trigger pointer-events: auto by inheritance,
+// which trigger's own rules can still override. Its font-size is inner's, so a rule's relative one
+// on every div (0.9em) doesn't shrink trigger once more.
 export const wrapPin = (trigger: HTMLElement) => {
   if (!trigger.parentNode) {
     throw new Error(
@@ -557,19 +574,23 @@ export const wrapPin = (trigger: HTMLElement) => {
 
   const outer = createStructureElement();
   const inner = createStructureElement();
+  const clickable = createStructureElement();
 
-  // A page rule reaches both (see ARCHITECTURE.md), but for what would stop or cut off the pin:
-  // an overflow or columns on either made it the box trigger sticks in, and a clip or mask on outer
-  // cut trigger off where it sticks past outer. inner holds the whole range, so one there can't.
+  // A page rule reaches all three (see ARCHITECTURE.md), but for what would stop or cut off the
+  // pin: an overflow or columns on outer or inner made it the box trigger sticks in, and a clip or
+  // mask on outer cut trigger off where it sticks past outer. inner holds the whole range, so one
+  // there can't.
   setImportant(outer, { 'overflow': 'visible', 'columns': 'auto', 'clip-path': 'none', 'mask': 'none' });
-  setImportant(inner, { overflow: 'visible', columns: 'auto' });
+  setImportant(inner, { 'overflow': 'visible', 'columns': 'auto', 'pointer-events': 'none' });
+  setImportant(clickable, { 'display': 'contents', 'pointer-events': 'auto', 'font-size': 'inherit' });
   setRangeDisplay(inner, 'block');
   setOuterLayout(outer, null);
-  transparentNodes.add(outer);
-  transparentNodes.add(inner);
+  [outer, inner, clickable].forEach((node) => transparentNodes.add(node));
+  pinClickables.add(clickable);
   trigger.parentNode.insertBefore(outer, trigger);
   outer.appendChild(inner);
-  moveInto(inner, trigger);
+  inner.appendChild(clickable);
+  moveInto(clickable, trigger);
   pinRanges.add(inner);
 
   return { outer, inner };

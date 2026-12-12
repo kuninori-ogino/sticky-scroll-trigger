@@ -20,6 +20,9 @@
       .scene {
         height: 400px;
       }
+      .off {
+        pointer-events: none;
+      }
     </style>
   </head>
   <body>
@@ -33,7 +36,10 @@
       //   top, which the page ends too soon for
       // - endInside: the same inside the container, after a Scene layer whose dwell moves it down
       // - twoInstances: two instances' pins held past the end, then the page shrinks by 300px
-      const scenario = new URLSearchParams(location.search).get('case');
+      // - clicks: a pin in a section that paints its range over #next (&ancestor= relative,
+      //   transform, flex or grid, where the pin is an item)
+      const params = new URLSearchParams(location.search);
+      const scenario = params.get('case');
       const markup = {
         stacking: `<div class="root">
             <div id="pin" class="pin" style="position: relative; z-index: 10"></div>
@@ -54,6 +60,18 @@
           <div class="rootB"><div id="pinB" class="pin"></div></div>
           <div id="shrink" class="block"></div>
           <div id="next" style="height: 1000px"></div>`,
+        clicks: `<div class="root">
+            <section style="${{
+              relative: 'position: relative',
+              transform: 'transform: translate(0px, 0px)',
+              flex: 'display: flex; flex-direction: column',
+              grid: 'display: grid',
+            }[params.get('ancestor')]}">
+              <div id="pin" class="pin"><a id="pinLink" href="#pinLink">pin link</a></div>
+            </section>
+            <div id="next" class="block" style="padding-top: 400px"><a id="link" href="#link">link</a></div>
+            <div style="height: 2000px"></div>
+          </div>`,
       }[scenario];
 
       document.body.insertAdjacentHTML('afterbegin', markup);

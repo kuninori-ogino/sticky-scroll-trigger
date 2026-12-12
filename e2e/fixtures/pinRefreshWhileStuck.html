@@ -60,7 +60,7 @@
       // directly at controlled scroll positions, so nothing should call it behind that control.
       window.__refresh = () => sticky.refresh();
       window.__pinSpacerHeight = () =>
-        document.getElementById('pinTrigger').parentElement.offsetHeight;
+        document.getElementById('pinTrigger').parentElement.parentElement.offsetHeight;
       // sceneVars.start()/end() expose the scene's own absolute freeze window (the same numbers
       // this module would hand GSAP), so the spec can pick a scroll position guaranteed to fall
       // inside it without guessing from rendered layout.

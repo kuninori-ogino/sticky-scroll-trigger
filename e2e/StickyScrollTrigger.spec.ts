@@ -1944,6 +1944,54 @@ test('createStickyPin leaves trigger\'s z-index and fixed descendants working', 
   expect(fixedTops).toEqual([0, 0, 0]);
 });
 
+// The range runs past trigger over the content after it, and a positioned or transformed ancestor,
+// or a flex or grid item's own painting, puts it above that content. It takes no clicks there,
+// while trigger's own pointer-events still apply.
+for (const ancestor of ['relative', 'transform', 'flex', 'grid']) {
+  test(`createStickyPin's range leaves the content it runs over clickable (${ancestor})`, async ({ page }) => {
+    await page.goto(`/fixtures/pinWrapperEffects.html?case=clicks&ancestor=${ancestor}`);
+    await page.waitForFunction(() => (window as unknown as { __ready: boolean }).__ready);
+
+    const hits = await page.evaluate(() => {
+      const hitAt = (id: string) => {
+        const box = document.getElementById(id)!.getBoundingClientRect();
+
+        return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.id;
+      };
+
+      window.scrollTo(0, 200);
+
+      // #next's padding, under the range and clear of the pin at 0-100.
+      const before = {
+        link: hitAt('link'),
+        background: document.elementFromPoint(10, 200)?.id,
+        pinLink: hitAt('pinLink'),
+      };
+      const pin = document.getElementById('pin')!;
+
+      pin.classList.add('off');
+
+      const pinLinkOff = hitAt('pinLink');
+
+      // inert on an ancestor reaches trigger, as the README says, where its pointer-events don't.
+      pin.classList.remove('off');
+      pin.closest('section')!.inert = true;
+
+      return { ...before, pinLinkOff, pinLinkInert: hitAt('pinLink') };
+    });
+
+    // With the pin's own pointer-events: none or an inert section, a click on it falls through to
+    // #next.
+    expect(hits).toEqual({
+      link: 'link',
+      background: 'next',
+      pinLink: 'pinLink',
+      pinLinkOff: 'next',
+      pinLinkInert: 'next',
+    });
+  });
+}
+
 // A pin held past the page's last scroll position keeps its range inside the page, so the page is
 // as tall with the pin as without it: at the top, mid-freeze, where a stuck wrapper carries the pin
 // down, and at the bottom.

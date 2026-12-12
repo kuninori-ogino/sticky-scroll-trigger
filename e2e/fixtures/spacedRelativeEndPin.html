@@ -59,11 +59,11 @@
 
       // inner carries the pin range; outer stands in for .pin's place in the flow. Neither moves
       // .endTrigger, since outer is contain:layout and keeps .pin's own height.
-      window.__pinInnerHeight = () =>
-        document.querySelector('.pin').parentElement.getBoundingClientRect().height;
+      const pinInner = () => document.querySelector('.pin').parentElement.parentElement;
+
+      window.__pinInnerHeight = () => pinInner().getBoundingClientRect().height;
       window.__pinNaturalTop = () =>
-        document.querySelector('.pin').parentElement.parentElement.getBoundingClientRect().top
-        + window.scrollY;
+        pinInner().parentElement.getBoundingClientRect().top + window.scrollY;
       window.__endTriggerTop = () =>
         document.querySelector('.endTrigger').getBoundingClientRect().top + window.scrollY;
     </script>

@@ -53,7 +53,7 @@
 
       // No GSAP: the spec calls refresh() at the scroll positions it picks.
       window.__refresh = () => sticky.refresh();
-      window.__innerRange = () => document.getElementById('innerPin').parentElement.offsetHeight;
+      window.__innerRange = () => document.getElementById('innerPin').parentElement.parentElement.offsetHeight;
     </script>
   </body>
 </html>
