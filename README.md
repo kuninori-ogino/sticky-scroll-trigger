@@ -255,7 +255,7 @@ trigger's parent's bottom edge - trigger's bottom edge  >=  end - start - dwell
 
 `dwell` is that of any Scene layer freezing mid-rise: it holds the whole container, `cover` and the parent included, so it uses no room. With the auto `end`, `end - start - dwell` is where `cover`'s top edge sits when the freeze starts: `start`'s pinned offset, plus `trigger`'s own height, plus any gap between the two. Under the defaults (`start: 'bottom bottom'`, `cover` directly after `trigger`) it comes to one viewport height; a `trigger` taller than the viewport, pinned near the top, needs more.
 
-With less room than that, the browser releases the wrapper mid-rise: `trigger` scrolls away before `cover` has covered it, at a point that moves with the window size, since the requirement scales with the viewport while the room doesn't. Content after `trigger`'s parent never counts, however long the page is. Add the missing height below `trigger` (a taller `cover`, or a spacer after it), or keep the sections that follow inside the same parent rather than wrapping `trigger` and `cover` in a box of their own.
+With less room than that, the browser releases the wrapper mid-rise: `trigger` scrolls away before `cover` has covered it, at a point that moves with the window size, since the requirement scales with the viewport while the room doesn't. Content after `trigger`'s parent never counts, however long the page is. Add the missing height below `trigger` (a taller `cover`, or a spacer after it), or keep the sections that follow inside the same parent rather than wrapping just `trigger` and `cover` in a box.
 
 #### Delaying the rise
 
@@ -357,7 +357,7 @@ Two differences remain, since `trigger` is now a box inside the wrapper rather t
 
 The item keeps its place and size, background included, and only what's inside it is pinned, where GSAP's `pin: true` on the item moves the item's whole box.
 
-Internally, the element wrapping `trigger` renders beyond its own section's bounds, into the visual area of following elements. Make sure the ancestor section containing `trigger` isn't hidden behind a later section in DOM order (e.g. via `position: relative; z-index: ...`).
+Internally, the element wrapping `trigger` renders beyond its own section's bounds, into the visual area of following elements. Make sure the ancestor section containing `trigger` isn't hidden behind a later section in DOM order (e.g. via `position: relative; z-index: ...`). A [`createOverlapScroll`](#createoverlapscrolloptions) layer gives its `cover` and every sibling after it `position: relative` and a `z-index` of 1 where none is set, so a pin in one of them is hidden wherever it sticks over a later one. The lift reaches only elements inside the overlap's parent, so wrapping everything in that parent before the pinned sections in an element of its own keeps it off them. Include the siblings before the overlap's `trigger`, which freeze with it only while they share its parent, and end the wrapper no sooner than the [room for the rise](#room-for-the-rise) below the last overlap's `trigger` needs (a viewport height under the defaults).
 
 See the repository's `ARCHITECTURE.md` ("How `createStickyPin` accounts for nested-sticky lag") for how a pin's release allows for the dwell of Scene layers between `trigger` and `endTrigger`, and why `trigger` needs two nested wrapper divs.
 

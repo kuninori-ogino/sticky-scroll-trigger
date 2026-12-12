@@ -35,9 +35,9 @@
         width: 100px;
         height: 80px;
       }
-      /* The inner div sticky.createStickyPin() wraps paints beyond its own section's bounds,
-         into the visual area of following sections, so leaving position:static would hide it
-         behind later content in DOM order. */
+      /* The div each sticky.createStickyPin() call wraps sticks past its own section into the
+         following ones, which the overlap above lifts to z-index 1, so at z-index auto they
+         would hide it. */
       .plainSection--partialSticky,
       .plainSection--spanScene {
         position: relative;

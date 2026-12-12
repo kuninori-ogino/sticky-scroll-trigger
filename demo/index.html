@@ -16,69 +16,73 @@
 
     <div class="container">
       <div class="container__inner">
-        <section class="block block--intro">
-          <h1>Sticky pin behavior check</h1>
-          <p>Scroll down to see each section pin temporarily with native <code>position:sticky</code> instead of GSAP pinning, with effects running only during the pin window.<br>Verify that the displayed position stays stable, no matter how often pinning starts and ends.</p>
-          <p>Plain in-page anchor links work as written: <code>refresh()</code> declares each Scene layer's dwell to the browser through <code>scroll-margin-top</code>, so a native fragment jump lands where it should with no JavaScript on this page's side. The fixed header's offset is each target's own <code>scroll-margin-top</code> (<code>style.css</code>'s <code>[id]</code> rule), which the correction is added to. It isn't on <code>scroll-padding-top</code> because real Firefox drops that from a fragment jump once a sticky element has engaged (see ARCHITECTURE.md). <a href="#link">Jump to the "Plain GSAP ScrollTrigger" section</a>.</p>
-        </section>
+        <!-- Keeps the overlaps' z-index lift off the createStickyPin sections below. It starts at the
+             top and ends past the last overlap's rise (see README, createStickyPin). -->
+        <div class="overlapGroup">
+          <section class="block block--intro">
+            <h1>Sticky pin behavior check</h1>
+            <p>Scroll down to see each section pin temporarily with native <code>position:sticky</code> instead of GSAP pinning, with effects running only during the pin window.<br>Verify that the displayed position stays stable, no matter how often pinning starts and ends.</p>
+            <p>Plain in-page anchor links work as written: <code>refresh()</code> declares each Scene layer's dwell to the browser through <code>scroll-margin-top</code>, so a native fragment jump lands where it should with no JavaScript on this page's side. The fixed header's offset is each target's own <code>scroll-margin-top</code> (<code>style.css</code>'s <code>[id]</code> rule), which the correction is added to. It isn't on <code>scroll-padding-top</code> because real Firefox drops that from a fragment jump once a sticky element has engaged (see ARCHITECTURE.md). <a href="#link">Jump to the "Plain GSAP ScrollTrigger" section</a>.</p>
+          </section>
 
-        <section class="filler">
-          <p>scroll ↓</p>
-        </section>
+          <section class="filler">
+            <p>scroll ↓</p>
+          </section>
 
-        <section class="scene scene--1" data-progress-scene>
-          <div class="scene__bar"></div>
-          <h2>Scene 1</h2>
-          <p>Registered with <code>createStickyTrigger</code>, which holds this section in place for the dwell its <code>end</code> sets. A scrubbed animation runs over that dwell and drives width and color through <code>--progress</code>.</p>
-          <p>This link is only clickable while Scene 1 is pinned, so it always jumps from mid-dwell: <a href="#link">Jump to the "Plain GSAP ScrollTrigger" section</a>.</p>
-        </section>
+          <section class="scene scene--1" data-progress-scene>
+            <div class="scene__bar"></div>
+            <h2>Scene 1</h2>
+            <p>Registered with <code>createStickyTrigger</code>, which holds this section in place for the dwell its <code>end</code> sets. A scrubbed animation runs over that dwell and drives width and color through <code>--progress</code>.</p>
+            <p>This link is only clickable while Scene 1 is pinned, so it always jumps from mid-dwell: <a href="#link">Jump to the "Plain GSAP ScrollTrigger" section</a>.</p>
+          </section>
 
-        <section class="filler">
-          <p>scroll ↓</p>
-        </section>
+          <section class="filler">
+            <p>scroll ↓</p>
+          </section>
 
-        <section class="overlapScroll__trigger">
-          <h2>Overlap scroll demo</h2>
-          <p>The sticky wrapper around this section and everything above it freezes, while <code>overlapScroll__cover</code> (right after it) scrolls normally and rises to cover it.</p>
-        </section>
-        <section class="overlapScroll__cover">
-          <h2>Overlap scroll cover</h2>
-          <p>This is the element that <code>createOverlapScroll</code> leaves outside the wrapper. The rise comes from the cover's own natural scroll, with no JavaScript animation and no document-height change. Even if this section is shorter than the viewport, following elements continue the covering effect.</p>
-        </section>
+          <section class="overlapScroll__trigger">
+            <h2>Overlap scroll demo</h2>
+            <p>The sticky wrapper around this section and everything above it freezes, while <code>overlapScroll__cover</code> (right after it) scrolls normally and rises to cover it.</p>
+          </section>
+          <section class="overlapScroll__cover">
+            <h2>Overlap scroll cover</h2>
+            <p>This is the element that <code>createOverlapScroll</code> leaves outside the wrapper. The rise comes from the cover's own natural scroll, with no JavaScript animation and no document-height change. Even if this section is shorter than the viewport, following elements continue the covering effect.</p>
+          </section>
 
-        <section class="scene scene--2" data-progress-scene>
-          <div class="scene__bar"></div>
-          <h2>Scene 2</h2>
-          <p>A second <code>createStickyTrigger</code> layer, independent of Scene 1. It rises to cover <code>overlapScroll__trigger</code> while also being pinned itself.</p>
-        </section>
+          <section class="scene scene--2" data-progress-scene>
+            <div class="scene__bar"></div>
+            <h2>Scene 2</h2>
+            <p>A second <code>createStickyTrigger</code> layer, independent of Scene 1. It rises to cover <code>overlapScroll__trigger</code> while also being pinned itself.</p>
+          </section>
 
-        <section class="filler">
-          <p>scroll ↓</p>
-        </section>
+          <section class="filler">
+            <p>scroll ↓</p>
+          </section>
 
-        <section class="overlapScroll__trigger">
-          <h2>Nested overlap scroll demo</h2>
-          <p>Because this appears after the first overlap-scroll demo, its sticky wrapper nests by wrapping the earlier wrapper as a whole. The mechanism is the same, and each trigger/cover pair still operates independently.</p>
-        </section>
-        <section class="overlapScroll__cover">
-          <h2>Nested overlap scroll cover</h2>
-          <p><code>createOverlapScroll</code> follows the same math regardless of nesting depth. Overlap scroll never changes document height, so it does not interfere with the Scene side's frozen position.</p>
-        </section>
+          <section class="overlapScroll__trigger">
+            <h2>Nested overlap scroll demo</h2>
+            <p>Because this appears after the first overlap-scroll demo, its sticky wrapper nests by wrapping the earlier wrapper as a whole. The mechanism is the same, and each trigger/cover pair still operates independently.</p>
+          </section>
+          <section class="overlapScroll__cover">
+            <h2>Nested overlap scroll cover</h2>
+            <p><code>createOverlapScroll</code> follows the same math regardless of nesting depth. Overlap scroll never changes document height, so it does not interfere with the Scene side's frozen position.</p>
+          </section>
 
-        <section class="filler">
-          <p>scroll ↓</p>
-        </section>
+          <section class="filler">
+            <p>scroll ↓</p>
+          </section>
 
-        <!-- Everything from here down is a plain GSAP ScrollTrigger effect that uses neither this library's createStickyTrigger nor createOverlapScroll. -->
-        <section id="link" class="plainSection plainSection--fade">
-          <h2>Plain GSAP ScrollTrigger</h2>
-          <p>This section uses only standard <code>gsap.fromTo</code> + <code>scrollTrigger</code> scrub, without <code>createStickyTrigger</code> or <code>createOverlapScroll</code>. Position is corrected via <code>createResolvedTrigger</code>, so it stays in sync with the actual scroll distance.</p>
-          <div class="plainSection__box">fromTo + scrub</div>
-        </section>
+          <!-- Everything from here down is a plain GSAP ScrollTrigger effect that uses neither this library's createStickyTrigger nor createOverlapScroll. -->
+          <section id="link" class="plainSection plainSection--fade">
+            <h2>Plain GSAP ScrollTrigger</h2>
+            <p>This section uses only standard <code>gsap.fromTo</code> + <code>scrollTrigger</code> scrub, without <code>createStickyTrigger</code> or <code>createOverlapScroll</code>. Position is corrected via <code>createResolvedTrigger</code>, so it stays in sync with the actual scroll distance.</p>
+            <div class="plainSection__box">fromTo + scrub</div>
+          </section>
 
-        <section class="filler">
-          <p>scroll ↓</p>
-        </section>
+          <section class="filler">
+            <p>scroll ↓</p>
+          </section>
+        </div>
 
         <section class="plainSection plainSection--partialSticky">
           <h2>Partially sticky section</h2>

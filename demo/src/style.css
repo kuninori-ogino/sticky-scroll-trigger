@@ -217,12 +217,6 @@ code {
 .plainSection--partialSticky {
   align-items: stretch;
   min-height: 0;
-  /* The inner partialSticky__pinContainer paints beyond its own section's bounds, into the
-     visual area of the following filler/block--outro, so leaving position:static would hide it
-     behind later content in DOM order (paint order normally follows DOM order). This raises it
-     explicitly above via position + z-index. */
-  position: relative;
-  z-index: 2;
 }
 
 .partialSticky {
@@ -273,11 +267,6 @@ code {
 .plainSection--spanScene {
   align-items: stretch;
   min-height: 0;
-  /* Same reason as .plainSection--partialSticky (see the comment above): the inner div wrapping
-     spanScenePin__pin paints beyond this section's bounds, into the visual area of scene 3/filler
-     right after it, so leaving position:static would hide it behind later content in DOM order. */
-  position: relative;
-  z-index: 2;
 }
 
 .spanScenePin {
