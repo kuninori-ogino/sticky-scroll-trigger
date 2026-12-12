@@ -3504,11 +3504,14 @@ test('an author\'s own scroll-margin-top still applies on top of the correction'
   await page.goto('/fixtures/scrollMargin.html');
 
   const arrival = await findArrivalScroll(page, 'withAuthorMargin');
-  const landed = await jumpTo(page, 'withAuthorMargin', 0, 'anchorClick');
 
   // 40px of author margin means stopping 40px earlier, leaving the element 40px below the top.
-  expect(landed.scroll).toBe((arrival ?? 0) - 40);
-  expect(landed.rectTop).toBe(40);
+  for (const from of [0, 1400]) {
+    expect(
+      await jumpTo(page, 'withAuthorMargin', from, 'anchorClick'),
+      `from ${from}`,
+    ).toEqual({ scroll: (arrival ?? 0) - 40, rectTop: 40 });
+  }
 });
 
 // Written as a plain inline value, the correction lost to the stylesheet's !important, so these
@@ -3824,16 +3827,8 @@ test('--sst-scroll-margin-top-offset applies to every target when set once on an
   }
 });
 
-// Regression coverage for the pattern demo/src/style.css actually uses for its fixed header: a
-// site-wide offset folded into --sst-scroll-margin-top-offset has to keep working from a jump
-// started mid-dwell, not just from page top (the two tests above only jump from 0). This is also
-// what sidesteps a documented Firefox behavior (verified via Playwright, reproduced even with a
-// completely static scroll-margin-top with this module's own code destroyed, so it's not
-// something this library's correction causes or can fix directly) where scroll-padding-top on
-// the scroller gets silently dropped from a fragment jump once any position:sticky element on
-// the page has been engaged, landing short by exactly the scroll-padding-top amount. Folding the
-// same offset into --sst-scroll-margin-top-offset instead means only scroll-margin-top is ever in
-// play, which this test confirms lands correctly even from mid-dwell.
+// The --sst-scroll-margin-top-offset tests above jump from 0. An offset set on the whole page has
+// to combine with the dwell correction on a jump started mid-dwell too.
 test('--sst-scroll-margin-top-offset combines correctly with the dwell correction on a jump started mid-dwell', async ({
   page,
 }) => {

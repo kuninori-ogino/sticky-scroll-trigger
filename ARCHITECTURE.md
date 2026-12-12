@@ -122,7 +122,7 @@ Chromium's `scroll-behavior: smooth` doesn't run a fragment jump as one continuo
 
 Putting a fixed header's offset on `scroll-padding-top` (on the scroller), kept separate from this module's own per-target correction on `scroll-margin-top`, runs into a documented, intentional Firefox heuristic (verified via Playwright): once any `position: sticky` element on the page has ever been stuck, Firefox stops applying `scroll-padding-top` on fragment jumps, assuming the stuck sticky ancestor is itself the header. That assumption doesn't hold for this module's nested-sticky structure, where every Scene layer's sticky wrapper becomes an ancestor of everything after it (see "Nested structure of the Scene and Cover layers" above) whether or not it has anything to do with a header. Any same-page link past a Scene layer silently loses the header offset, landing short by exactly the header height.
 
-The fix is to keep the header offset off `scroll-padding-top` entirely: fold it into `--sst-scroll-margin-top-offset`, so only `scroll-margin-top` is ever in play for a same-page jump. The demo does this in `style.css`'s `html` rule, and `e2e/StickyScrollTrigger.spec.ts`'s `--sst-scroll-margin-top-offset combines correctly with the dwell correction on a jump started mid-dwell` test guards the pattern.
+The fix is to keep the header offset off `scroll-padding-top` entirely and set it as the targets' own `scroll-margin-top`, so only `scroll-margin-top` is ever in play for a same-page jump. `refresh()` adds its correction to that value on the elements it keeps in sync, the only ones `--sst-scroll-margin-top-offset` would reach, and the rest use it as is. The demo does this with an `[id]` rule in `style.css`.
 
 ### Why `getScrollTop` is a static method
 

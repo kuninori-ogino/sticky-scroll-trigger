@@ -11,21 +11,17 @@
   background: var(--bg);
 }
 
-/* Native fragment navigation (no JS) still runs through this: it's the browser's own scrolling,
-   just aimed via scroll-margin-top below rather than by a click handler. Deliberately not
-   scroll-behavior: smooth: see src/scrollMargin.ts's "Known limitation: Chromium + native
-   smooth scrolling" for why that combination can't be made reliably correct there when the jump
-   starts mid-dwell. */
-html {
-  /* The fixed header's own height. CSSOM says scroll-padding-top (scroller) and scroll-margin-top
-     (target) add together, which in theory would let this live on the scroller independently of
-     refresh()'s own dwell correction, but real Firefox (verified via Playwright, not inferred
-     from spec text) drops scroll-padding-top entirely on a fragment jump once any position:sticky
-     element on the page has been engaged, landing 56px (exactly the header height) short every
-     time. Folding it into --sst-scroll-margin-top-offset instead keeps only scroll-margin-top in
-     play, sidestepping the bug, and still inherits like any custom property, so setting it once
-     here covers every target. */
-  --sst-scroll-margin-top-offset: var(--headerHeight);
+/* Native fragment navigation (no JS) is the browser's own scrolling, aimed by each target's
+   scroll-margin-top below rather than by a click handler. html deliberately has no
+   scroll-behavior: smooth: see src/scrollMargin.ts's "Known limitation: Chromium + native smooth
+   scrolling" for why that combination can't be made reliably correct when the jump starts
+   mid-dwell. */
+[id] {
+  /* The fixed header's own height, on every target, inside the shared container or not;
+     refresh() adds its correction to it. Not scroll-padding-top on the scroller: real Firefox
+     drops that from a fragment jump once any position:sticky element on the page has engaged
+     (see ARCHITECTURE.md). */
+  scroll-margin-top: var(--headerHeight);
 }
 
 * {
