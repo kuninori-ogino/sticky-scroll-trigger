@@ -476,9 +476,11 @@ Reverting a `gsap.context()` and rerunning its setup in the same task (from a `r
 
 Tears down the controller, restores the original DOM layout, and reverts z-order changes from `createOverlapScroll`. This is also the only entry point that can clean up cover layers that were never passed to `ScrollTrigger.create()`.
 
-It only cleans up DOM/styles managed by this module. You still need to kill active ScrollTrigger instances yourself. After `destroy()`, `createStickyTrigger`, `createOverlapScroll` and `createStickyPin` throw and `refresh()` is a no-op. Calling `destroy()` twice is safe.
+It only cleans up DOM/styles managed by this module. You still need to kill active ScrollTrigger instances yourself; on a page that keeps the elements, see below before calling `destroy()`. After `destroy()`, `createStickyTrigger`, `createOverlapScroll` and `createStickyPin` throw and `refresh()` is a no-op. Calling `destroy()` twice is safe.
 
 Killing an instance's last layer or pin hands the page back the same way, `scroll-margin-top` and `scroll` listeners included, without destroying it: the next registration puts it back to work. So an instance created in each `gsap.matchMedia()` setup needs no `destroy()` in the setup's cleanup, as long as every layer and pin it returns goes to `ScrollTrigger.create()`.
+
+The same goes for a page that keeps the elements (with only the effect turned off, say): kill the layers and pins, or revert their context, without `destroy()`. The last kill keeps the content in view in place and runs a `ScrollTrigger.refresh()`, in a microtask or once a scroll in progress stops. `destroy()` runs none and cancels a pending one, so GSAP's other triggers stay measured with the dwell until the next refresh, as after killing GSAP's own pin: call one after `destroy()`. Before the kills, or mid-scroll, `destroy()` also lets the content in view jump by up to the dwell above it, which a refresh doesn't undo.
 
 ## Same-page links
 
