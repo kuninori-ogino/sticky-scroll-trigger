@@ -270,9 +270,10 @@ export const resolveDwell = (resolved: EndValue, viewportHeight: number): number
 // throws instead, the same choice as CLAUSE_TOKEN_RE above.
 const MAX_TOKEN_RE = new RegExp(`^max(?:([+-]=)(${NUMBER})(%|px)?)?$`);
 
-// Whether end is in 'max' notation ('max' / 'max-=100' / 'max+=10%'): the scroller's maximum
+// Whether a position is in 'max' notation ('max' / 'max-=100' / 'max+=10%'): the scroller's maximum
 // scroll position, optionally offset. GSAP defines this for `end` only. In raw GSAP 3.15.1,
-// `start: 'max'` silently resolves to 0, which this module rejects rather than reproduces.
+// `start: 'max'` silently resolves to 0; the layer and pin methods reject it instead, and
+// resolveScrollPosition (so createResolvedTrigger) reads it as the max.
 export const isMaxFormat = (resolved: EndValue): boolean =>
   typeof resolved === 'string' && MAX_TOKEN_RE.test(resolved.trim());
 

@@ -2709,6 +2709,25 @@ describe('createResolvedTrigger()', () => {
     expect(end({ trigger: '.scene', end: () => 0 })).toBe(0.001);
     expect(end({ trigger: '.scene', end: () => NaN })).toBeNaN();
   });
+
+  it('resolves start: \'max\' to the max scroll, as resolveScrollPosition does', () => {
+    const { query, controller } = setup();
+    const vars = controller.createResolvedTrigger({
+      trigger: query('.inside'),
+      start: 'max',
+      end: '+=100',
+    });
+
+    controller.refresh();
+    vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(3000);
+
+    try {
+      expect((vars.start as () => number)()).toBe(3000 - window.innerHeight);
+      expect((vars.end as () => number)()).toBe(3000 - window.innerHeight + 100);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
 });
 
 // createStickyPin is a mechanism completely independent of Scene/Cover layers (the layers array,
