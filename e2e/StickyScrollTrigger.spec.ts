@@ -1377,9 +1377,7 @@ test('registering a pin leaves the page the height and the layout it had without
   // sanity check the fixture laid out as written: 400 lead + 20.25 + 200.5 pin + 20.25
   expect(measured.unregistered.afterTop).toBeCloseTo(641, 4);
   // Exact rather than approximate, since the reserved height has to carry the fractional part of
-  // the margin box too: a rounded offsetHeight would put .after half a pixel lower. The pin range
-  // inner holds also runs far past the document's end, so this covers contain:layout keeping that
-  // overflow off the scrollable area.
+  // the margin box too: a rounded offsetHeight would put .after half a pixel lower.
   expect(measured.registered).toEqual(measured.unregistered);
 });
 
@@ -2779,9 +2777,8 @@ test('.plainSection--fade\'s fade stays in sync with the element becoming visibl
 // .partialSticky__pin is plain position:sticky, using neither JS nor GSAP.
 // It sits inside the sticky nesting (within .container__inner), but plain sticky's own rule
 // still applies unmodified regardless of the ancestor nesting structure: it pins only within the
-// bounds of the block wrapping it (the pin's inner, stretched to the pin range inside a
-// contain:layout outer that keeps the flow at the pin's own margin box). So this library needs no
-// correction at all here.
+// bounds of the block wrapping it (the pin's inner, stretched to the pin range inside an outer
+// that keeps the flow at the pin's own margin box). So this library needs no correction here.
 // It keeps pinning across not just partialSticky__content
 // but the following 2 sections too (filler and block--outro).
 test('.partialSticky__pin stays sticky across multiple sections and later releases', async ({ page }) => {

@@ -58,7 +58,7 @@
       sticky.refresh();
 
       // inner carries the pin range; outer stands in for .pin's place in the flow. Neither moves
-      // .endTrigger, since outer is contain:layout and keeps .pin's own height.
+      // .endTrigger, since outer holds .pin's own height.
       const pinInner = () => document.querySelector('.pin').parentElement.parentElement;
 
       window.__pinInnerHeight = () => pinInner().getBoundingClientRect().height;
