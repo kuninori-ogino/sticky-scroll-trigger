@@ -50,6 +50,8 @@ Unlike Scene layers, this does not freeze the whole shared container. Inside `tr
 
 Making only `trigger` sticky would leave a gap as earlier content scrolls away, so this wraps the whole leading range through `trigger`. The rise effect comes from `cover`'s natural scroll, so no GSAP tween or dwell spacer is needed and document height stays constant.
 
+Every lifted element without a `z-index` of its own gets the same `z-index` of 1, which makes each one a stacking context, so whatever runs out of one over a later one stays under the later one (the README gives the workarounds). `position: relative` alone would paint them over the wrapper in tree order and leave their content free, but where a negative-`z-index` child paints the `cover` (Tailwind's `relative` with `-z-10` and no `isolate`), all three engines drew that child behind the wrapper, so `trigger` showed through the `cover` for the whole rise.
+
 Registration finds `cover` and checks its parent against `trigger`'s in the page's own markup, reading through every instance's pin and Scene nodes and the instance's own cover wrappers, which a kill or rebuild can take away. Read as built, a default `cover` next to a pin would be the pin's `outer`, which the pin's kill detaches. Another instance's cover wrapper counts as markup, since only that instance takes it down. The wrapper takes in everything up to the outermost pin or Scene node around `trigger`, and the lift walk starts from the outermost one around `cover`.
 
 ### Page rules on the wrappers
