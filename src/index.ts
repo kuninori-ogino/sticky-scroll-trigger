@@ -442,7 +442,8 @@ export default class StickyScrollTrigger {
   // it, before it reads the DOM (a cover's default is trigger's next sibling; a selector can
   // use child combinators). The content is kept as for destroy() (see #disarmKeepingContent),
   // unless the create* call then arms this instance, which cancels that keep (see #arm).
-  // Only create* calls release a hold, and one that throws in validation has released it already.
+  // Only create* calls release a hold. One that throws before the flush leaves it in place; one
+  // that throws after has released it already.
   #flushOverlappingDisarms(): void {
     // A registration on a destroyed instance throws without registering anything.
     if (this.#destroyed) return;
@@ -2256,6 +2257,19 @@ export default class StickyScrollTrigger {
   }: CreateStickyTriggerOptions): ScrollTrigger.Vars {
     assertOutsideStartEndFunction('createStickyTrigger()');
     this.#assertNoExcludedVars(rest, 'createStickyTrigger');
+
+    // Ahead of the flush, so a call that registers nothing changes nothing.
+    const { body, documentElement } = this.#rootElement.ownerDocument;
+
+    // After destroy(), #registerLayer's error is the one that names the cause.
+    if (!this.#destroyed && (this.#rootElement === body || this.#rootElement === documentElement)) {
+      throw new Error(
+        `createStickyTrigger: the shared container ${describeElement(this.#rootElement)} can't `
+        + 'hold a Scene layer, which would wrap it (around <body>, document.body turns null, and '
+        + '<html> can\'t be wrapped). Use an element inside <body> as the shared container.',
+      );
+    }
+
     this.#flushOverlappingDisarms();
 
     const trigger = resolveElement(triggerInput, 'createStickyTrigger');

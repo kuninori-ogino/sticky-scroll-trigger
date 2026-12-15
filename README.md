@@ -187,7 +187,7 @@ To change those parts of the page, give the component that creates the instance 
 
 ### `new StickyScrollTrigger(root, options?)`
 
-Creates an instance that treats `root` (a selector string or `HTMLElement`) as the shared container. Everything documented below is an instance method on it, apart from the static [`getScrollTop`](#stickyscrolltriggergetscrolltopelement-instances), which resolves a position across more than one instance. Throws if the shared container can't be found.
+Creates an instance that treats `root` (a selector string or `HTMLElement`) as the shared container. Everything documented below is an instance method on it, apart from the static [`getScrollTop`](#stickyscrolltriggergetscrolltopelement-instances), which resolves a position across more than one instance. Throws if the shared container can't be found. A `createStickyTrigger` layer wraps the shared container, so it needs one inside `<body>`: on `<body>` itself `createStickyTrigger` throws, though covers and pins work, and `<html>` isn't supported.
 
 | option                     | default  | description                                                                                                                                                                                                                                |
 | -------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

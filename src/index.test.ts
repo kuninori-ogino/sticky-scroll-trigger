@@ -190,6 +190,75 @@ describe('StickyScrollTrigger', () => {
   });
 });
 
+// A Scene layer wraps the shared container; a cover or a pin wraps inside it, so those still work
+// on <body>.
+describe('<body> or <html> as the shared container', () => {
+  it('rejects a Scene layer on <body>', () => {
+    document.body.innerHTML = '<section class="scene"></section>';
+
+    const controller = new StickyScrollTrigger(document.body);
+
+    expect(() => controller.createStickyTrigger({ trigger: query('.scene'), end: '+=100' }))
+      .toThrow(/createStickyTrigger: the shared container <body> can't hold a Scene layer/);
+  });
+
+  it('rejects a Scene layer on <html>', () => {
+    document.body.innerHTML = '<section class="scene"></section>';
+
+    const controller = new StickyScrollTrigger(document.documentElement);
+
+    expect(() => controller.createStickyTrigger({ trigger: document.body, end: '+=100' }))
+      .toThrow(/createStickyTrigger: the shared container <html> can't hold a Scene layer/);
+  });
+
+  it('names destroy() as the cause after it, not the container', () => {
+    document.body.innerHTML = '<section class="scene"></section>';
+
+    const controller = new StickyScrollTrigger(document.body);
+
+    controller.destroy();
+
+    expect(() => controller.createStickyTrigger({ trigger: query('.scene'), end: '+=100' }))
+      .toThrow(/after destroy\(\) has been called/);
+  });
+
+  // An iframe's, say.
+  it('rejects a Scene layer on another document\'s <body>', () => {
+    const other = document.implementation.createHTMLDocument('');
+
+    other.body.innerHTML = '<section class="scene"></section>';
+
+    const controller = new StickyScrollTrigger(other.body);
+
+    expect(() => controller.createStickyTrigger({
+      trigger: other.body.querySelector<HTMLElement>('.scene')!,
+      end: '+=100',
+    })).toThrow(/createStickyTrigger: the shared container <body> can't hold a Scene layer/);
+  });
+
+  it('still takes a cover and a pin on <body>', () => {
+    document.body.innerHTML = `
+      <section class="covered"></section>
+      <section class="cover"></section>
+      <section class="pinned"></section>`;
+
+    const controller = new StickyScrollTrigger(document.body);
+
+    // The wrappers and lifts sit on body, which every later test reuses.
+    try {
+      controller.createOverlapScroll({ trigger: query('.covered') });
+      controller.createStickyPin({ trigger: query('.pinned') });
+      controller.refresh();
+
+      expect(query('.covered').parentElement).not.toBe(document.body);
+      expect(query('.cover').style.zIndex).toBe('1');
+      expect(query('.pinned').style.position).toBe('sticky');
+    } finally {
+      controller.destroy();
+    }
+  });
+});
+
 // trigger/endTrigger/cover also accept a CSS selector string (same as GSAP ScrollTrigger's own
 // trigger/endTrigger). dom.test.ts owns how resolveElement resolves one and how it phrases a
 // failure; what these check is that each entry point reaches it, and hands it its own name, which
@@ -7224,6 +7293,25 @@ describe('a kill followed by a GSAP refresh in the same task', () => {
         await flushMicrotasks();
         expect(livePaddings()).toHaveLength(0);
         expect(query('.root').parentElement).toBe(query('.host'));
+        expect(scrollTo).not.toHaveBeenCalled();
+        next.destroy();
+      });
+
+      // The guard runs ahead of the flush, so a call it rejects changes nothing.
+      it('keeps the hold for a createStickyTrigger a <body> root rejects', async () => {
+        const { Cls } = makeClass({ rec: 0 });
+        const { vars, self } = setupScenes(Cls);
+        const scrollTo = followScrollTo(2500);
+
+        Cls.scrolling = true;
+        vars.forEach((layerVars) => layerVars.onKill?.(self));
+
+        const next = new StickyScrollTrigger(document.body);
+
+        expect(() => next.createStickyTrigger({ trigger: query('.s1'), end: '+=100' }))
+          .toThrow(/can't hold a Scene layer/);
+        await flushMicrotasks();
+        expect(livePaddings()).toHaveLength(3);
         expect(scrollTo).not.toHaveBeenCalled();
         next.destroy();
       });
