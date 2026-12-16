@@ -7,11 +7,32 @@ export type PositionValue = string | number;
 export type PositionInput = PositionValue | (() => PositionValue);
 export type EndValue = string | number;
 export type EndInput = EndValue | (() => EndValue);
+export type CoverEndInput = EndValue | (() => EndValue | null);
 
 // Always resolves a value-or-function-returning-a-value down to a plain value
 // (re-evaluated on every refresh()).
 export const resolveMaybeFn = <T>(value: T | (() => T)): T =>
   typeof value === 'function' ? (value as () => T)() : value;
+
+// The values GSAP's `||` replaces with a default: null, undefined and false (which a plain-JS or
+// non-strict caller can pass where the types rule them out), '' and NaN. 0, its other falsy value,
+// keeps the meaning README gives it here. A boolean, not a type predicate, as NaN is a number.
+export const isOmitted = (value: unknown): boolean =>
+  value === null || value === undefined || value === false || value === '' || Number.isNaN(value);
+
+// GSAP's `||` on the value as written. A start function stays one: GSAP hands what it returns to
+// its parser as it is (`vars.start || ...`).
+export const orDefault = <T>(value: T | null | undefined, fallback: T): T =>
+  (isOmitted(value) ? fallback : value as T);
+
+// end: GSAP calls a function first, then defaults (`parsedEnd || ...`), so a function returning
+// one of those gets the default too. A function stays one, still called on every refresh().
+export const endOrDefault = <T>(
+  value: T | (() => T | null | undefined) | null | undefined,
+  fallback: T,
+): T | (() => T) => (typeof value === 'function'
+  ? () => orDefault((value as () => T | null | undefined)(), fallback)
+  : orDefault(value, fallback));
 
 const KEYWORD_FRACTIONS: Record<string, number> = { top: 0, center: 0.5, bottom: 1 };
 

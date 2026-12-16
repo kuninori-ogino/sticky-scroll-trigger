@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   classifyPosition,
+  endOrDefault,
   isAbsoluteFormat,
   isDwellFormat,
   isMaxFormat,
+  orDefault,
   parseClauseToken,
   prefixSpacedRelativeEnd,
   resolveAnchorTop,
@@ -27,6 +29,53 @@ describe('resolveMaybeFn', () => {
     expect(resolveMaybeFn(500)).toBe(500);
     expect(resolveMaybeFn(() => 'center center')).toBe('center center');
     expect(resolveMaybeFn(() => 500)).toBe(500);
+  });
+});
+
+describe('orDefault', () => {
+  it('replaces a written null, undefined, false, NaN or empty string and keeps the rest', () => {
+    expect(orDefault(null, '0 0')).toBe('0 0');
+    expect(orDefault(undefined, '0 0')).toBe('0 0');
+    expect(orDefault<unknown>(false, '0 0')).toBe('0 0');
+    expect(orDefault<string | number>(NaN, '0 0')).toBe('0 0');
+    expect(orDefault('', '0 0')).toBe('0 0');
+    expect(orDefault<string | number>(0, '0 0')).toBe(0);
+    // Truthy to GSAP's `||`.
+    expect(orDefault(' ', '0 0')).toBe(' ');
+  });
+
+  it('leaves a function as it is', () => {
+    const start = () => 'top top';
+
+    expect(orDefault<string | (() => string)>(start, '0 0')).toBe(start);
+  });
+});
+
+describe('endOrDefault', () => {
+  it('replaces null, undefined, false, NaN and an empty string, written or returned by a function, and keeps the rest', () => {
+    expect(endOrDefault(null, '100% 0')).toBe('100% 0');
+    expect(endOrDefault(undefined, '100% 0')).toBe('100% 0');
+    expect(endOrDefault<unknown>(false, '100% 0')).toBe('100% 0');
+    expect(endOrDefault<string | number>(NaN, '100% 0')).toBe('100% 0');
+    expect(endOrDefault('', '100% 0')).toBe('100% 0');
+    expect(resolveMaybeFn(endOrDefault<string>(() => null, '100% 0'))).toBe('100% 0');
+    expect(resolveMaybeFn(endOrDefault(() => undefined, null))).toBeNull();
+    expect(resolveMaybeFn(endOrDefault<unknown>(() => false, '100% 0'))).toBe('100% 0');
+    expect(resolveMaybeFn(endOrDefault<string | number>(() => NaN, '100% 0'))).toBe('100% 0');
+    expect(resolveMaybeFn(endOrDefault(() => '', '100% 0'))).toBe('100% 0');
+    expect(endOrDefault<string | number>(0, '100% 0')).toBe(0);
+    expect(endOrDefault(' ', '100% 0')).toBe(' ');
+    expect(resolveMaybeFn(endOrDefault<string | number>(() => 0, '100% 0'))).toBe(0);
+    expect(resolveMaybeFn(endOrDefault(() => '+=50', '100% 0'))).toBe('+=50');
+  });
+
+  it('calls a function each time, not once', () => {
+    let value: string | null = null;
+    const wrapped = endOrDefault(() => value, '100% 0');
+
+    expect(resolveMaybeFn(wrapped)).toBe('100% 0');
+    value = '+=50';
+    expect(resolveMaybeFn(wrapped)).toBe('+=50');
   });
 });
 

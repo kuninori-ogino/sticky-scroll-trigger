@@ -160,9 +160,8 @@ export const measureLayer = (
   indexByTrigger: ReadonlyMap<HTMLElement, number>,
 ): LayerMeasurement => {
   const startResolved = resolveMaybeFn(layer.start);
-  const endResolved = layer.end === null
-    ? null
-    : prefixSpacedRelativeEnd(startResolved, resolveMaybeFn(layer.end));
+  const endValue = resolveMaybeFn(layer.end);
+  const endResolved = endValue === null ? null : prefixSpacedRelativeEnd(startResolved, endValue);
   const elementHeight = measureUsedHeight(layer.trigger);
   const endTriggerIsSelf = layer.endTrigger === layer.trigger;
   const indicesWhere = (test: (trigger: HTMLElement) => boolean): number[] =>
@@ -180,8 +179,8 @@ export const measureLayer = (
   const start = resolveStartSpec(layer, startResolved, elementHeight, viewportHeight);
   // Only a dwell or an absolute end turns what the function read into a number; a clause's
   // endTrigger is placed by pass 2 anyway. start isn't resolved again: GSAP calls it once.
-  const { end: endInput } = layer;
-  const liveEnd = layer.kind === 'scene' && typeof endInput === 'function'
+  const endInput = layer.kind === 'scene' ? layer.end : null;
+  const liveEnd = typeof endInput === 'function'
     && (end.mode === 'dwell' || end.mode === 'absolute')
     ? () => resolveEndSpec(
         rootElement,

@@ -108,6 +108,9 @@ import type { EndSpec, LayerMeasurement } from './freezeWindow';
 import { measureLayer } from './measure';
 import {
   classifyPosition,
+  endOrDefault,
+  isOmitted,
+  orDefault,
   prefixSpacedRelativeEnd,
   resolveAnchorTop,
   resolveDwell,
@@ -2249,8 +2252,8 @@ export default class StickyScrollTrigger {
   //   GSAP's real default whether or not pinning is used.
   createStickyTrigger({
     trigger: triggerInput,
-    start = '0 0',
-    end = '100% 0',
+    start,
+    end,
     endTrigger: endTriggerInput,
     onKill,
     ...rest
@@ -2286,8 +2289,8 @@ export default class StickyScrollTrigger {
         container: null,
         wrapper: null,
         padding: null,
-        start: asStartEndFunction(start),
-        end: asStartEndFunction(end),
+        start: asStartEndFunction(orDefault(start, '0 0')),
+        end: asStartEndFunction(endOrDefault(end, '100% 0')),
         freezeStart: 0,
         freezeEnd: 0,
         engagedStart: 0,
@@ -2304,8 +2307,8 @@ export default class StickyScrollTrigger {
   createOverlapScroll({
     trigger: triggerInput,
     cover,
-    start = 'bottom bottom',
-    end = null,
+    start,
+    end,
     endTrigger: endTriggerInput,
     onKill,
     ...rest
@@ -2326,7 +2329,7 @@ export default class StickyScrollTrigger {
     const ownWrappers = new Set(
       this.#coverLayers().flatMap(({ wrapper }) => (wrapper ? [wrapper] : [])),
     );
-    const coverElement = cover === undefined
+    const coverElement = cover === undefined || cover === null
       ? logicalNextSibling(trigger, ownWrappers)
       : resolveElement(cover, 'createOverlapScroll');
 
@@ -2350,8 +2353,8 @@ export default class StickyScrollTrigger {
       endTrigger,
       cover: coverElement,
       wrapper: null,
-      start: asStartEndFunction(start),
-      end: end === null ? null : asStartEndFunction(end),
+      start: asStartEndFunction(orDefault(start, 'bottom bottom')),
+      end: asStartEndFunction(endOrDefault(end, null)),
       freezeStart: 0,
       freezeEnd: 0,
       engagedStart: 0,
@@ -2405,7 +2408,7 @@ export default class StickyScrollTrigger {
     start,
     top,
     endTrigger: endTriggerInput,
-    end = 'bottom top',
+    end,
     onKill,
     ...rest
   }: CreateStickyPinOptions): ScrollTrigger.Vars {
@@ -2419,8 +2422,10 @@ export default class StickyScrollTrigger {
       );
     }
 
+    const pinTop = top ?? undefined;
+
     // Both name the pinned position, so accepting both would mean silently picking a winner.
-    if (start !== undefined && top !== undefined) {
+    if (!isOmitted(start) && pinTop !== undefined) {
       throw new Error(
         'StickyScrollTrigger: createStickyPin accepts either start or top, not both '
         + '(top: 20 is start: \'top 20px\'). Use top for a plain px distance from the viewport\'s '
@@ -2440,9 +2445,11 @@ export default class StickyScrollTrigger {
       savedPosition: captureInlinePosition(trigger),
       outer: null,
       inner: null,
-      start: asStartEndFunction(top === undefined ? start ?? 'top top' : topToStartClause(top)),
+      start: asStartEndFunction(
+        pinTop === undefined ? orDefault(start, 'top top') : topToStartClause(pinTop),
+      ),
       endTrigger,
-      end: asStartEndFunction(end),
+      end: asStartEndFunction(endOrDefault(end, 'bottom top')),
     };
 
     this.#arm();
@@ -2652,11 +2659,14 @@ export default class StickyScrollTrigger {
   // below says the same thing.
   createResolvedTrigger({
     trigger: triggerInput,
-    start = 'top bottom',
-    end = 'bottom top',
+    start: startInput,
+    end: endInput,
     endTrigger: endTriggerInput,
     ...rest
   }: CreateResolvedTriggerOptions): ScrollTrigger.Vars {
+    const start = orDefault(startInput, 'top bottom');
+    const end = endOrDefault(endInput, 'bottom top');
+
     assertOutsideStartEndFunction('createResolvedTrigger()');
     this.#assertNoExcludedVars(rest, 'createResolvedTrigger');
     this.#flushOverlappingDisarms();
@@ -2698,8 +2708,7 @@ export default class StickyScrollTrigger {
         // from this function as no end and swaps in its default (`parsedEnd ||` at
         // ScrollTrigger.js:1409). 0.001 passes that check and rounds back to 0 (813), as
         // #registerLayer's end does for a 0. A written `end: 0` is scroll 0 too, as on every other
-        // method here; a NaN keeps GSAP's default, `'bottom top'` of trigger (GSAP never sees
-        // endTrigger).
+        // method here.
         return value === 0 ? 0.001 : value;
       },
     };

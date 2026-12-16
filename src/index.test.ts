@@ -259,6 +259,115 @@ describe('<body> or <html> as the shared container', () => {
   });
 });
 
+// isOmitted lists the values GSAP's `||` replaces with a default. position.test.ts owns orDefault
+// and endOrDefault; these check that each entry point uses them, and check endTrigger and a null
+// cover as well.
+describe('a null, undefined, false, NaN or empty option GSAP defaults', () => {
+  // A layer's window on a trigger 300px tall at 2000, where each default gives one of its own.
+  const windowOf = (
+    create: (controller: StickyScrollTrigger, trigger: HTMLElement) => ScrollTrigger.Vars,
+  ) => {
+    const { query, controller } = setup();
+    const trigger = query('.scene');
+
+    placeAt(trigger, 2000);
+    trigger.style.height = '300px';
+
+    const vars = create(controller, trigger);
+
+    controller.refresh();
+
+    const range = [vars.start, vars.end].map((value) => (value as () => number)());
+
+    controller.destroy();
+
+    return range;
+  };
+
+  // Against the defaults written out, since an omitted option takes the same path.
+  it('createStickyTrigger takes its defaults', () => {
+    const scene = (options: object) => windowOf((controller, trigger) =>
+      controller.createStickyTrigger({ trigger, ...options }));
+    const written = scene({ start: '0 0', end: '100% 0' });
+
+    expect(written[1]).toBeGreaterThan(written[0]);
+    expect(scene({})).toEqual(written);
+    expect(scene({ start: null, end: null, endTrigger: null })).toEqual(written);
+    expect(scene({ end: () => null })).toEqual(written);
+    expect(scene({ end: () => undefined })).toEqual(written);
+    expect(scene({ start: '', end: '', endTrigger: '' })).toEqual(written);
+    expect(scene({ end: () => '' })).toEqual(written);
+    expect(scene({ start: false, end: false })).toEqual(written);
+    expect(scene({ start: NaN, end: () => NaN })).toEqual(written);
+  });
+
+  it('createOverlapScroll takes its defaults, an end function returning null or undefined included', () => {
+    const cover = (options: object) => windowOf((controller, trigger) =>
+      controller.createOverlapScroll({ trigger, ...options }));
+    const written = cover({ cover: '.inside', start: 'bottom bottom' });
+
+    expect(cover({})).toEqual(written);
+    // As README documents it: the option type takes it with no cast.
+    expect(windowOf((controller, trigger) =>
+      controller.createOverlapScroll({ trigger, end: () => null }))).toEqual(written);
+    expect(cover({ cover: null, start: null, end: () => undefined, endTrigger: null }))
+      .toEqual(written);
+    expect(cover({ start: '', end: '', endTrigger: '' })).toEqual(written);
+    expect(cover({ end: () => '' })).toEqual(written);
+    expect(cover({ start: false, end: false })).toEqual(written);
+    expect(cover({ start: NaN, end: () => NaN })).toEqual(written);
+  });
+
+  // top is this module's own option; a null one is omitted too.
+  it('createStickyPin takes its defaults, and a null start or top is no second start', () => {
+    const pinOf = (options: object) => {
+      const { query, controller } = setup();
+      const trigger = query('.inside');
+
+      trigger.style.height = '300px';
+      // The end clause's own part: 'bottom top' and 'top top' release it 400px apart.
+      query('.scene').style.height = '400px';
+      controller.createStickyPin({ trigger, endTrigger: query('.scene'), ...options });
+      controller.refresh();
+
+      const pin = [trigger.style.top, pinInner(trigger).style.height];
+
+      controller.destroy();
+
+      return pin;
+    };
+
+    const written = pinOf({ start: 'top top', end: 'bottom top' });
+
+    expect(pinOf({})).toEqual(written);
+    expect(pinOf({ start: null, end: null })).toEqual(written);
+    expect(pinOf({ end: () => null })).toEqual(written);
+    expect(pinOf({ start: '', end: '' })).toEqual(written);
+    expect(pinOf({ end: () => '' })).toEqual(written);
+    expect(pinOf({ start: false, end: false })).toEqual(written);
+    expect(pinOf({ start: NaN, end: () => NaN })).toEqual(written);
+    expect(pinOf({ start: null, top: 20 })[0]).toBe('20px');
+    expect(pinOf({ start: '', top: 20 })[0]).toBe('20px');
+    expect(pinOf({ start: false, top: 20 })[0]).toBe('20px');
+    expect(pinOf({ start: 'top 30px', top: null })[0]).toBe('30px');
+  });
+
+  // Against the defaults written out, as above.
+  it('createResolvedTrigger resolves to the same positions as its defaults', () => {
+    const resolved = (options: object) => windowOf((controller, trigger) =>
+      controller.createResolvedTrigger({ trigger, ...options }));
+    const written = resolved({ start: 'top bottom', end: 'bottom top' });
+
+    expect(written[1]).toBeGreaterThan(written[0]);
+    expect(resolved({})).toEqual(written);
+    expect(resolved({ start: null, end: () => null, endTrigger: null })).toEqual(written);
+    expect(resolved({ start: '', end: '', endTrigger: '' })).toEqual(written);
+    expect(resolved({ end: () => '' })).toEqual(written);
+    expect(resolved({ start: false, end: false })).toEqual(written);
+    expect(resolved({ start: NaN, end: () => NaN })).toEqual(written);
+  });
+});
+
 // trigger/endTrigger/cover also accept a CSS selector string (same as GSAP ScrollTrigger's own
 // trigger/endTrigger). dom.test.ts owns how resolveElement resolves one and how it phrases a
 // failure; what these check is that each entry point reaches it, and hands it its own name, which
@@ -2761,7 +2870,7 @@ describe('createResolvedTrigger()', () => {
     expect(span('+=-28')).toBe(-28);
   });
 
-  it('hands GSAP 0.001 for an end at exactly 0, written or resolved, and leaves a NaN alone', () => {
+  it('hands GSAP 0.001 for an end at exactly 0, written or resolved', () => {
     const { query, controller } = setup();
     const end = (options: CreateResolvedTriggerOptions) => (
       controller.createResolvedTrigger(options).end as () => number
@@ -2776,7 +2885,6 @@ describe('createResolvedTrigger()', () => {
 
     expect(end({ trigger: '.scene', end: 0 })).toBe(0.001);
     expect(end({ trigger: '.scene', end: () => 0 })).toBe(0.001);
-    expect(end({ trigger: '.scene', end: () => NaN })).toBeNaN();
   });
 
   it('resolves start: \'max\' to the max scroll, as resolveScrollPosition does', () => {

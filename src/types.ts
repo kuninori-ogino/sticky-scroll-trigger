@@ -4,7 +4,7 @@
 
 import type { InlinePosition } from './dom';
 import type { NestedStickyOptimization } from './dormancy';
-import type { EndInput, PositionInput } from './position';
+import type { CoverEndInput, EndInput, PositionInput } from './position';
 import type { EXCLUDED_VAR_KEYS } from './vars';
 
 // ScrollTrigger.Vars keys this module decides for itself. See vars.ts for the full list and why
@@ -49,8 +49,9 @@ export interface CreateOverlapScrollOptions extends PassThroughVars {
   // The first element of the covering side. Defaults to trigger.nextElementSibling.
   cover?: string | HTMLElement;
   start?: PositionInput; // trigger's pinned position. Defaults to 'bottom bottom'.
-  // When omitted (null), auto-computed as "the distance until cover's top edge arrives".
-  end?: EndInput | null;
+  // When omitted (null), or a function returns null, auto-computed as "the distance until cover's
+  // top edge arrives".
+  end?: CoverEndInput | null;
   endTrigger?: string | HTMLElement; // Defaults to trigger itself.
 }
 
@@ -79,7 +80,7 @@ export interface SceneLayer extends LayerBase {
 export interface CoverLayer extends LayerBase {
   kind: 'cover';
   cover: HTMLElement;
-  end: EndInput | null; // null means "auto-compute the distance to fully cover it".
+  end: CoverEndInput | null; // null means "auto-compute the distance to fully cover it".
 }
 
 export type Layer = SceneLayer | CoverLayer;
@@ -94,7 +95,8 @@ export interface CreateStickyPinOptions extends PassThroughVars {
   start?: PositionInput;
   // A px distance from the viewport's top edge, i.e. sticky's own CSS `top`, as a plain number:
   // the one thing the syntax above can't spell. top: 20 is start: 'top 20px'. Defaults to 0.
-  // Passing both start and top is an error.
+  // Passing both start and top is an error; a null top counts as omitted, as does any start GSAP
+  // replaces with its default (null, false, NaN or '').
   top?: number | (() => number);
   endTrigger?: string | HTMLElement; // Defaults to trigger itself.
   // Which position of endTrigger releases the pin. Defaults to 'bottom top', which holds the pin

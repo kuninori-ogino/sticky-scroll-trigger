@@ -29,14 +29,13 @@ export const resolveElement = (value: string | HTMLElement, context: string): HT
   return el;
 };
 
-// Resolves an optional endTrigger option, defaulting to trigger itself when omitted. Every
-// registration method shares this default.
+// Resolves endTrigger, defaulting to trigger when it's falsy, as GSAP's
+// `vars.endTrigger || trigger` does. Every registration method shares this default.
 export const resolveEndTrigger = (
   trigger: HTMLElement,
-  endTriggerInput: string | HTMLElement | undefined,
+  endTriggerInput: string | HTMLElement | null | undefined,
   context: string,
-): HTMLElement =>
-  (endTriggerInput === undefined ? trigger : resolveElement(endTriggerInput, context));
+): HTMLElement => (endTriggerInput ? resolveElement(endTriggerInput, context) : trigger);
 
 // Formats an element as a human-readable tag+id+class string for error messages.
 export const describeElement = (el: HTMLElement): string => {
