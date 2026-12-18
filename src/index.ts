@@ -2734,9 +2734,12 @@ export default class StickyScrollTrigger {
 
     const run = this.#deferredRun;
 
-    // Only drops the batch's refreshInit listener now.
+    // Only drops the batch's refreshInit listener now. Off the stack inside a GSAP refresh: its
+    // dispatch maps over the live listener array (a destroy() from a refreshInit callback, say).
     this.#deferredRun = null;
-    run?.();
+
+    if (run && isRefreshing(this.#scrollTriggerClass)) queueMicrotask(run);
+    else run?.();
 
     // Already done by a last kill.
     if (this.#armed) this.#disarm();

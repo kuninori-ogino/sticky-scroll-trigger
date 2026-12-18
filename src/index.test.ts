@@ -3687,6 +3687,24 @@ describe.each([
     vi.advanceTimersByTime(100);
     expect(during.Cls.refresh).not.toHaveBeenCalled();
   });
+
+  // destroy() drops the held refresh's listener; GSAP's dispatch maps over the live array.
+  it('a destroy() inside a GSAP refresh during the scroll keeps GSAP\'s dispatch from skipping the listener after it', async () => {
+    const { controller, Cls, self, vars, listeners, gsapRefresh } = setupCreated();
+    const destroy = () => controller.destroy();
+    const next = vi.fn();
+
+    Cls.scrolling = true;
+    vars.onRefreshInit?.(self);
+    vi.advanceTimersToNextFrame();
+    Cls.addEventListener('refreshInit', destroy);
+    Cls.addEventListener('refreshInit', next);
+    gsapRefresh(true, true);
+    await flushMicrotasks();
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(listeners).toEqual([destroy, next]);
+  });
 });
 
 describe('createOverlapScroll input validation', () => {
@@ -6984,6 +7002,25 @@ describe('a kill followed by a GSAP refresh in the same task', () => {
       expect(scrollTo.mock.calls).toEqual([[{ top: 2400, behavior: 'instant' }]]);
       expect(Cls.refresh).toHaveBeenCalledTimes(1);
       expect(vi.getTimerCount()).toBe(0);
+    });
+
+    // destroy() drops the held batch's listener; GSAP's dispatch maps over the live array.
+    it('a destroy() inside a GSAP refresh keeps GSAP\'s dispatch from skipping the listener after it', async () => {
+      const { Cls, listeners, gsapRefresh } = makeClass({ rec: 0 });
+      const { controller, vars, self } = setupScenes(Cls);
+      const destroy = () => controller.destroy();
+      const next = vi.fn();
+
+      Cls.scrolling = true;
+      vars[0].onKill?.(self);
+      await flushMicrotasks();
+      Cls.addEventListener('refreshInit', destroy);
+      Cls.addEventListener('refreshInit', next);
+      gsapRefresh(true, true);
+      await flushMicrotasks();
+
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(listeners).toEqual([destroy, next]);
     });
 
     // GSAP counts the scroll event of the library's own trip to 0 as a scroll, for 200-450 ms.
