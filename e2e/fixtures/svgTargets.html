@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>svgTargets fixture</title>
+    <style>
+      body {
+        margin: 0;
+      }
+      header {
+        height: 200px;
+      }
+      section {
+        box-sizing: border-box;
+        height: 800px;
+        border-top: 1px solid #888;
+        background: #cde;
+      }
+      .row {
+        display: flex;
+        align-items: flex-start;
+        margin-top: 300px;
+      }
+      .row > * {
+        display: block;
+        flex: none;
+      }
+      /* Every target below starts at the same height and is as tall as this one. */
+      #box {
+        width: 100px;
+        height: 100px;
+      }
+      .tail {
+        height: 4000px;
+      }
+      .probe {
+        display: block;
+        width: 60px;
+        height: 40px;
+      }
+      #chart,
+      #inContents {
+        scroll-margin-top: 30px;
+      }
+    </style>
+  </head>
+  <body>
+    <header></header>
+    <div class="container__inner">
+      <section id="first"></section>
+      <section id="second"></section>
+      <section id="third">
+        <div class="row">
+          <div id="box"></div>
+          <svg id="chart" width="100" height="100"><rect width="100" height="100" /></svg>
+          <!-- Scaled by half, so its own height attribute isn't the height it takes up. -->
+          <svg width="100" height="100" viewBox="0 0 200 200">
+            <rect id="bar" width="200" height="200" />
+          </svg>
+          <!-- Scaled too, and 25px down its svg, which the margin takes back. -->
+          <svg width="100" height="150" viewBox="0 0 200 300" style="margin-top: -25px">
+            <foreignObject width="200" height="300">
+              <div style="height: 50px"></div>
+              <div id="label" style="height: 200px"></div>
+              <div id="underLabel" style="height: 10px"></div>
+            </foreignObject>
+          </svg>
+          <div id="after" style="width: 10px"></div>
+        </div>
+        <div style="display: contents">
+          <div style="height: 50px"></div>
+          <svg id="inContents" width="40" height="40"><rect width="40" height="40" /></svg>
+        </div>
+      </section>
+      <section id="last"><div id="slot"></div></section>
+    </div>
+    <section class="tail"></section>
+
+    <script type="module">
+      import gsap from 'gsap';
+      import { ScrollTrigger } from 'gsap/ScrollTrigger';
+      import StickyScrollTrigger from '../../src/index.ts';
+
+      gsap.registerPlugin(ScrollTrigger);
+
+      const params = new URLSearchParams(location.search);
+      const target = `#${params.get('target') ?? 'box'}`;
+      const use = params.get('use');
+      const sticky = new StickyScrollTrigger('.container__inner');
+      const add = (vars) => ScrollTrigger.create(vars);
+      const triggers = [];
+
+      // ?use picks what target is handed to, below a Scene layer with a dwell.
+      add(sticky.createStickyTrigger({ trigger: '#second', end: '+=600' }));
+
+      if (use === 'trigger') {
+        triggers.push(
+          add(sticky.createStickyTrigger({ trigger: target, end: '+=300' })),
+          add(sticky.createResolvedTrigger({ trigger: target, start: 'top 80%', end: 'bottom 20%' })),
+        );
+      } else if (use === 'endTrigger') {
+        const end = { endTrigger: target, start: 'top top', end: 'bottom top' };
+
+        triggers.push(
+          add(sticky.createStickyTrigger({ trigger: '#third', ...end })),
+          add(sticky.createOverlapScroll({ trigger: '#first', ...end })),
+          add(sticky.createResolvedTrigger({ trigger: '#second', ...end })),
+        );
+      } else if (use === 'liveEnd') {
+        const end = () => document.querySelector('.tail').getBoundingClientRect().top + window.scrollY;
+
+        // In a block as tall as what's in it, where a spacer after the trigger moves what follows.
+        document.getElementById('last').insertAdjacentHTML('beforebegin', params.get('inFlow') === 'div'
+          ? '<div><div id="inFlow" style="height: 100px"></div></div>'
+          : `<div><svg style="display: block" height="100"><g id="inFlow"><rect width="9" height="100" /></g></svg></div>`);
+        triggers.push(
+          add(sticky.createStickyTrigger({ trigger: '#inFlow', end: '+=300' })),
+          add(sticky.createStickyTrigger({ trigger: '#last', end })),
+        );
+      } else if (use === 'pin') {
+        add(sticky.createStickyPin({ trigger: target, end: '+=300' }));
+      } else if (use === 'pinEnd') {
+        add(sticky.createStickyPin({ trigger: '#first', endTrigger: target }));
+      }
+
+      sticky.refresh();
+
+      window.__sticky = sticky;
+      window.__windows = () => triggers.map(({ start, end }) => [start, end]);
+      window.__positions = (selector) => [
+        sticky.resolveScrollPosition(selector, 'center center'),
+        StickyScrollTrigger.getScrollTop(selector, [sticky]),
+      ];
+      // Where element sits when markup's %s is an <svg>, then a <div> of the same size.
+      window.__inSlot = (markup) => ['svg', 'div'].map((tag) => {
+        document.getElementById('slot').innerHTML = markup
+          .replace('%s', `<${tag} id="probe" class="probe"></${tag}>`);
+
+        return ['top top', 'bottom top'].map((at) => sticky.resolveScrollPosition('#probe', at));
+      });
+      window.__topAt = async (selector, scroll) => {
+        window.scrollTo(0, scroll);
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+        return Math.round(document.querySelector(selector).getBoundingClientRect().top);
+      };
+      window.__ready = true;
+    </script>
+  </body>
+</html>

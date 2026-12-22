@@ -5271,3 +5271,221 @@ for (const [inline, expected] of [
     expect(bottom).toBe(expected);
   });
 }
+
+interface SvgTargetsWindow {
+  __ready: boolean;
+  __sticky: { refresh: () => void };
+  __windows: () => [number, number][];
+  __positions: (target: string | Element) => [number, number];
+  __inSlot: (markup: string) => [number, number][];
+  __topAt: (selector: string, scroll: number) => Promise<number>;
+}
+
+const loadSvgTargets = async (page: Page, query: Record<string, string>) => {
+  await page.goto(`/fixtures/svgTargets.html?${new URLSearchParams(query)}`);
+  await page.waitForFunction(() => (window as never as SvgTargetsWindow).__ready);
+};
+
+const readSvgWindows = (page: Page) =>
+  page.evaluate(() => (window as never as SvgTargetsWindow).__windows());
+const svgTopAt = (page: Page, selector: string, scroll: number) =>
+  page.evaluate(([target, at]) =>
+    (window as never as SvgTargetsWindow).__topAt(target, at), [selector, scroll] as const);
+
+// An SVG element has no offsetTop or offsetHeight, so every number read off one was NaN. The <div>
+// (#box) at the same place gives the numbers each has to match.
+for (const [target, description] of [
+  ['box', 'a <div>'],
+  ['chart', 'an <svg>'],
+  ['bar', 'a <rect> scaled by its viewBox'],
+  ['label', 'HTML inside a scaled <foreignObject>'],
+] as const) {
+  test(`${description} is measured like a <div> in its place`, async ({ page }) => {
+    await loadSvgTargets(page, { target, use: 'trigger' });
+    expect(await readSvgWindows(page))
+      .toEqual([[2701, 3001], [2701 - 0.8 * 720, 2801 - 0.2 * 720]]);
+
+    await loadSvgTargets(page, { target, use: 'endTrigger' });
+    // The first is a Scene layer, whose own dwell delays the other two ends by 401.
+    expect(await readSvgWindows(page)).toEqual([[2400, 2801], [200, 3202], [1000, 3202]]);
+
+    await loadSvgTargets(page, { target });
+
+    // Before, inside and past the dwell above it.
+    for (const scroll of [0, 1300, 3200]) {
+      const positions = await page.evaluate(async ([selector, at]) => {
+        const win = window as never as SvgTargetsWindow;
+
+        await win.__topAt(selector, at);
+
+        return win.__positions(selector);
+      }, [`#${target}`, scroll] as const);
+
+      expect(positions, `read at ${scroll}`).toEqual([2391, 2701]);
+    }
+
+    await loadSvgTargets(page, { target, use: 'pinEnd' });
+    expect(await svgTopAt(page, '#first', 2700)).toBe(0);
+    expect(await svgTopAt(page, '#first', 2901)).toBe(-100);
+  });
+}
+
+// Painted boxes are all an <svg> gives, so what moves one of them alone has to come back out.
+for (const [description, markup] of [
+  ['nothing around it', '%s'],
+  ['a transform of its own', '<style>#probe { transform: translateY(40px) scale(1.5) rotate(10deg); transform-origin: 20px 10px }</style>%s'],
+  ['a scaled ancestor', '<div style="transform: scale(0.5)"><div style="height: 90px"></div>%s</div>'],
+  ['an ancestor scaled and moved by properties of their own', '<div style="scale: 0.5; translate: 0 50px"><div style="height: 90px"></div>%s</div>'],
+  ['a box of no height in a scaled ancestor', '<div style="height: 200px; transform: scale(0.5)"><div style="position: relative; height: 0"><div style="position: absolute; top: 90px">%s</div></div></div>'],
+  // 90px down is its middle, the point it shrinks to. Anywhere else the two would differ.
+  ['an ancestor scaled to 0', '<div style="height: 180px; transform: scale(0)"><div style="height: 90px"></div>%s</div>'],
+  // Rounded differently, the two would be up to 1px apart, and a freeze starting level with one
+  // would hold the other for its whole dwell.
+  ['fractions of a px above it', '<div style="padding-top: 100.4px"><div style="padding-top: 20.4px">%s</div></div>'],
+  ['a position: fixed of its own', '<style>#probe { position: fixed; top: 70px }</style><div style="position: relative">%s</div>'],
+  // The transform makes it scroll with the page.
+  ['a position: fixed of its own in a transformed ancestor', '<style>#probe { position: fixed; top: 70px }</style><div style="height: 300px; transform: translateY(10px)">%s</div>'],
+  ['an empty position: fixed box around it', '<div style="position: fixed; top: 70px"><div style="position: absolute">%s</div></div>'],
+  ['a position: fixed ancestor', '<div style="position: fixed; top: 70px">%s</div>'],
+  ['a position: fixed ancestor scaled to 0', '<div style="position: fixed; top: 70px; height: 180px; transform: scale(0)"><div style="height: 90px"></div>%s</div>'],
+] as const) {
+  test(`an <svg> with ${description} is where a <div> in its place is`, async ({ page }) => {
+    await loadSvgTargets(page, {});
+
+    for (const scroll of [0, 1300, 3200]) {
+      const [svg, div] = await page.evaluate(async ([html, at]) => {
+        const win = window as never as SvgTargetsWindow;
+
+        await win.__topAt('#box', at);
+
+        return win.__inSlot(html);
+      }, [markup, scroll] as const);
+
+      expect(svg, `read at ${scroll}`).toEqual(div);
+    }
+  });
+}
+
+// Its painted box is all zeros, which must not be read as the top of the viewport.
+test('a hidden <svg> is at 0 wherever the page is, like a hidden <div>', async ({ page }) => {
+  await loadSvgTargets(page, {});
+
+  const tops = await page.evaluate(async () => {
+    const win = window as never as SvgTargetsWindow;
+
+    document.body.insertAdjacentHTML('beforeend', `<div>
+      <svg id="hidden" style="display: none"></svg><div id="hiddenDiv" style="display: none"></div>
+      <svg><defs><linearGradient id="undrawn" /></defs></svg>
+    </div>`);
+    await win.__topAt('#box', 1300);
+
+    return ['#hidden', '#hiddenDiv', '#undrawn'].map((selector) => win.__positions(selector)[1]);
+  });
+
+  expect(tops).toEqual([0, 0, 0]);
+});
+
+// <body>'s own offsetTop is 0 whatever its margin, and an inline box starts at its first line, here
+// one above the <svg>, so neither is a place to measure from. A shadow root ends the way up.
+for (const [description, markup, shadow] of [
+  ['straight in a <body> with a margin', '<svg class="probe"></svg>', false],
+  ['in a positioned link that starts a line above', '<div>text <a style="position: relative"><svg class="probe"></svg></a></div>', false],
+  ['in a shadow root', '<svg class="probe"></svg>', true],
+] as const) {
+  test(`an <svg> ${description} is where it is painted`, async ({ page }) => {
+    await loadSvgTargets(page, {});
+
+    const [read, painted] = await page.evaluate(async ([html, inShadow]) => {
+      const win = window as never as SvgTargetsWindow;
+      const root = inShadow
+        ? document.body.appendChild(document.createElement('div')).attachShadow({ mode: 'open' })
+        : document.body;
+
+      document.body.style.margin = '50px';
+      root.append(document.createRange().createContextualFragment(html));
+      await win.__topAt('#box', 1300);
+
+      const svg = root.querySelector('.probe')!;
+
+      return [win.__positions(svg)[1], svg.getBoundingClientRect().top + window.scrollY];
+    }, [markup, shadow] as const);
+
+    expect(read).toBeCloseTo(painted, 0);
+  });
+}
+
+// The dwell of a layer above stands in the page as a spacer after its trigger while a later end
+// function runs. Inside an <svg> that spacer would take no room, and the function would read 300px
+// short.
+for (const [inFlow, description] of [
+  ['div', 'on a <div>'],
+  ['svg', 'inside an <svg>'],
+] as const) {
+  test(`an end function counts the dwell of a layer above ${description}`, async ({ page }) => {
+    await loadSvgTargets(page, { inFlow, use: 'liveEnd' });
+
+    expect(await readSvgWindows(page)).toEqual([[3200, 3500], [3600, 4400]]);
+  });
+}
+
+test('a refresh() while a pinned <svg> is scaled keeps the room it takes', async ({ page }) => {
+  await loadSvgTargets(page, { target: 'chart', use: 'pin' });
+
+  const after = () => page.evaluate(() => {
+    const { left, bottom } = document.getElementById('after')!.getBoundingClientRect();
+
+    return [left, bottom + window.scrollY];
+  });
+  const before = await after();
+
+  await page.evaluate(() => {
+    document.getElementById('chart')!.style.transform = 'scale(1.5)';
+    (window as never as SvgTargetsWindow).__sticky.refresh();
+  });
+
+  expect(await after()).toEqual(before);
+  // Pinned for the 300px it was given, from 2701: its painted top is 25px above its own.
+  expect(await svgTopAt(page, '#chart', 2990)).toBe(-25);
+  expect(await svgTopAt(page, '#chart', 3041)).toBe(-65);
+});
+
+test('a pin inside a scaled <foreignObject> leaves what follows it in place', async ({ page }) => {
+  await loadSvgTargets(page, {});
+
+  const unpinned = await svgTopAt(page, '#underLabel', 0);
+
+  await loadSvgTargets(page, { target: 'label', use: 'pin' });
+  expect(await svgTopAt(page, '#underLabel', 0)).toBe(unpinned);
+});
+
+test('an <svg> pins', async ({ page }) => {
+  await loadSvgTargets(page, { target: 'chart', use: 'pin' });
+
+  expect(await svgTopAt(page, '#chart', 2601)).toBe(100);
+  expect(await svgTopAt(page, '#chart', 2850)).toBe(0);
+  expect(await svgTopAt(page, '#chart', 3101)).toBe(-100);
+});
+
+// The correction written over an SVG id's scroll-margin-top was NaN, so it lost the author's own
+// 30px too. #inContents sits in a display: contents parent, which has no box to measure from: a
+// refresh() mid-page must not count the scroll into its position.
+test('a same-page link to an <svg> lands at its own scroll-margin-top from anywhere', async ({ page }) => {
+  await loadSvgTargets(page, {});
+
+  for (const refreshAt of [0, 2600]) {
+    await page.evaluate(async (at) => {
+      const win = window as never as SvgTargetsWindow;
+
+      await win.__topAt('#box', at);
+      win.__sticky.refresh();
+    }, refreshAt);
+
+    for (const id of ['chart', 'inContents']) {
+      for (const from of [0, 1300, 3200]) {
+        const landed = await jumpTo(page, id, from, 'scrollIntoView');
+
+        expect(landed.rectTop, `#${id} from ${from}, refreshed at ${refreshAt}`).toBe(30);
+      }
+    }
+  }
+});

@@ -17,8 +17,8 @@ export const resolveRoot = (root: string | HTMLElement): HTMLElement => {
 // Resolves a trigger/endTrigger/cover option given as either an element or a CSS selector
 // string (GSAP ScrollTrigger's trigger/endTrigger accept both forms). The selector is resolved
 // against the whole document, not scoped to the shared container.
-export const resolveElement = (value: string | HTMLElement, context: string): HTMLElement => {
-  const el = typeof value === 'string' ? document.querySelector<HTMLElement>(value) : value;
+export const resolveElement = <T extends Element>(value: string | T, context: string): T => {
+  const el = typeof value === 'string' ? document.querySelector<T>(value) : value;
 
   if (!el) {
     const description = typeof value === 'string' ? `"${value}"` : String(value);
@@ -32,18 +32,22 @@ export const resolveElement = (value: string | HTMLElement, context: string): HT
 // Resolves endTrigger, defaulting to trigger when it's falsy, as GSAP's
 // `vars.endTrigger || trigger` does. Every registration method shares this default.
 export const resolveEndTrigger = (
-  trigger: HTMLElement,
-  endTriggerInput: string | HTMLElement | null | undefined,
+  trigger: Element,
+  endTriggerInput: string | Element | null | undefined,
   context: string,
-): HTMLElement => (endTriggerInput ? resolveElement(endTriggerInput, context) : trigger);
+): Element => (endTriggerInput ? resolveElement(endTriggerInput, context) : trigger);
 
 // Formats an element as a human-readable tag+id+class string for error messages.
-export const describeElement = (el: HTMLElement): string => {
+export const describeElement = (el: Element): string => {
   const id = el.id ? `#${el.id}` : '';
   const cls = el.classList.length > 0 ? `.${Array.from(el.classList).join('.')}` : '';
 
   return `<${el.tagName.toLowerCase()}${id}${cls}>`;
 };
+
+// Whether an element has an offsetTop and an offsetHeight, as every HTML one does. Not by
+// instanceof HTMLElement, which fails for one made in an iframe's document.
+const hasOffsets = (el: Element): el is HTMLElement => 'offsetTop' in el;
 
 // Not from getClientRects(): a display: contents element has none and is still shown.
 export const isShown = (el: Element): boolean => {
@@ -56,10 +60,93 @@ export const isShown = (el: Element): boolean => {
   return true;
 };
 
+// The outermost <svg> around an element, null outside any and for that <svg> itself.
+const enclosingSvg = (el: Element): Element | null => {
+  const svg = el.parentElement?.closest('svg') ?? null;
+
+  return svg && (enclosingSvg(svg) ?? svg);
+};
+
+// How much transforms, its own and those around it, scale what an element paints. A box with no
+// height (its children all absolute, say) still has a width to tell by.
+const paintedScale = (el: Element): number => {
+  const { height, width } = el.getBoundingClientRect();
+
+  return height / measureUsedHeight(el) || width / measureUsedWidth(el) || 1;
+};
+
+// How far an element's own transform moves the top edge of what it paints.
+const transformShift = (el: Element): number => {
+  const { transform, transformOrigin } = getComputedStyle(el);
+
+  if (transform === 'none') return 0;
+
+  const { b, d, f } = new DOMMatrixReadOnly(transform);
+  const [originX, originY] = transformOrigin.split(' ').map(parseFloat);
+  const right = measureUsedWidth(el) - originX;
+  const bottom = measureUsedHeight(el) - originY;
+
+  return originY + f + Math.min(-originX * b, right * b) + Math.min(-originY * d, bottom * d);
+};
+
+export const isTransformed = (style: CSSStyleDeclaration): boolean =>
+  [style.transform, style.translate, style.scale, style.rotate]
+    .some((value) => value !== undefined && value !== '' && value !== 'none');
+
+// Whether an ancestor is one offsetTop would count from, and has a box to read the gap from.
+const isOffsetHolder = (el: Element, isFixed: boolean): boolean => {
+  const style = getComputedStyle(el);
+  const { display, position } = style;
+
+  // For a fixed box, only a transformed one counts.
+  if (!isTransformed(style) && (isFixed || position === 'static')) return false;
+
+  // An inline one's box starts at its first line, which can come before a block inside it.
+  if (display === 'inline' || display === 'contents') return false;
+
+  // One scaled to 0 (a gsap.from() before it plays) has no gap left to read.
+  return el.getBoundingClientRect().height > 0 || measureUsedHeight(el) === 0;
+};
+
+// documentTop for what has no offsetTop to read: an SVG element, and HTML in a <foreignObject>,
+// whose offsetTop stops there. The gap between two painted boxes stands in for it: from an element
+// inside an <svg> to the outermost one, and from that to the ancestor its offsetTop would count
+// from, rounded as offsetTop is, so that it ties with the HTML elements level with it. The page's
+// scroll, a scale around the <svg> and the `transform` GSAP writes on it are taken back out. What
+// else moves the box (see the README's API section) stays in, as in GSAP.
+const paintedDocumentTop = (el: Element): number => {
+  // Not drawn, so 0, as a hidden HTML element's offsetTop is.
+  if (el.getClientRects().length === 0) return 0;
+
+  const { top } = el.getBoundingClientRect();
+  const gapFrom = (holder: Element) =>
+    (top - holder.getBoundingClientRect().top) / paintedScale(holder);
+  const svg = enclosingSvg(el);
+
+  if (svg) return documentTop(svg) + gapFrom(svg);
+
+  let isFixed = getComputedStyle(el).position === 'fixed';
+  let holder = el.parentElement;
+
+  while (holder && !isOffsetHolder(holder, isFixed)) {
+    isFixed ||= getComputedStyle(holder).position === 'fixed';
+    holder = holder.parentElement;
+  }
+
+  const painted = holder
+    ? documentTop(holder) + gapFrom(holder)
+    : top + (isFixed ? 0 : window.scrollY);
+
+  // offsetTop rounds a half up, and a painted box can come a hair short of one.
+  return Math.round(painted - transformShift(el) + 0.005);
+};
+
 // Computes an element's absolute top position in the document via the offsetParent chain
 // (unlike getBoundingClientRect, this is unaffected by sticky pinning or transforms).
 // offsetTop excludes the offsetParent's top border width, so clientTop is added back at each step.
-export const documentTop = (el: HTMLElement): number => {
+export const documentTop = (el: Element): number => {
+  if (!hasOffsets(el) || enclosingSvg(el)) return paintedDocumentTop(el);
+
   let top = 0;
   let node: HTMLElement | null = el;
 
@@ -150,8 +237,11 @@ const measureBorderWidth = (borderStyle: string, width: string): number => (
 // it reports (Safari's "always show scrollbars"), leaving the sum a whole scrollbar short. Where
 // offsetHeight is 0 the comparison is skipped, since jsdom reports 0 for everything and would
 // otherwise reject every measurement here.
-const measureUsedSize = (el: HTMLElement, axis: 'height' | 'width'): number => {
-  const rounded = axis === 'height' ? el.offsetHeight : el.offsetWidth;
+// An SVG element has no offsetHeight to compare with.
+const measureUsedSize = (el: Element, axis: 'height' | 'width'): number => {
+  const rounded = hasOffsets(el)
+    ? el[axis === 'height' ? 'offsetHeight' : 'offsetWidth']
+    : 0;
   const style = getComputedStyle(el);
   const size = parseFloat(style[axis]);
 
@@ -169,13 +259,24 @@ const measureUsedSize = (el: HTMLElement, axis: 'height' | 'width'): number => {
   return rounded > 0 && Math.abs(measured - rounded) >= 1 ? rounded : measured;
 };
 
-export const measureUsedHeight = (el: HTMLElement): number => measureUsedSize(el, 'height');
+export const measureUsedHeight = (el: Element): number => measureUsedSize(el, 'height');
 
-const measureUsedWidth = (el: HTMLElement): number => measureUsedSize(el, 'width');
+// The height an element takes up on the page. Inside an <svg>, HTML's used height is in viewBox
+// units and an SVG element has none, so there it's the painted height, less what scales the
+// outermost <svg>.
+export const measurePageHeight = (el: Element): number => {
+  const svg = enclosingSvg(el);
+
+  return svg
+    ? el.getBoundingClientRect().height / paintedScale(svg)
+    : measureUsedHeight(el);
+};
+
+const measureUsedWidth = (el: Element): number => measureUsedSize(el, 'width');
 const marginBoxHeight = (el: HTMLElement, style: CSSStyleDeclaration) =>
   measureUsedHeight(el) + parseFloat(style.marginTop) + parseFloat(style.marginBottom);
 
-export const compareDocumentOrder = (a: HTMLElement, b: HTMLElement): number => {
+export const compareDocumentOrder = (a: Element, b: Element): number => {
   const position = a.compareDocumentPosition(b);
 
   if (position & Node.DOCUMENT_POSITION_FOLLOWING) return -1;
@@ -350,14 +451,15 @@ const createEmptyBlock = (height: string): HTMLDivElement => {
   return el;
 };
 
-// Puts a block of each height right after its element and returns a function that takes them out.
+// Puts a block of each height right after its element, or after the outermost <svg> around it,
+// inside which one takes no room, and returns a function that takes them out.
 export const insertSpacers = (
-  spacers: readonly { after: HTMLElement; height: number }[],
+  spacers: readonly { after: Element; height: number }[],
 ): (() => void) => {
   const inserted = spacers.map(({ after, height }) => {
     const spacer = createEmptyBlock(`${height}px`);
 
-    after.after(spacer);
+    (enclosingSvg(after) ?? after).after(spacer);
 
     return spacer;
   });

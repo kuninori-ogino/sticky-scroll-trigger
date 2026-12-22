@@ -26,21 +26,22 @@ export interface StickyScrollTriggerOptions {
 }
 
 // trigger/endTrigger/cover also accept a CSS selector string, resolved via document.querySelector
-// (same as GSAP ScrollTrigger's own trigger/endTrigger).
+// (same as GSAP ScrollTrigger's own trigger/endTrigger). Where only a position is read, any Element
+// will do, an SVG one included; one the library wraps has to be an HTMLElement.
 export interface CreateStickyTriggerOptions extends PassThroughVars {
-  trigger: string | HTMLElement;
+  trigger: string | Element;
   start?: PositionInput;
   end?: EndInput;
   // Reference element for a position-clause end. Defaults to trigger itself.
-  endTrigger?: string | HTMLElement;
+  endTrigger?: string | Element;
 }
 
 export interface CreateResolvedTriggerOptions extends PassThroughVars {
-  trigger: string | HTMLElement;
+  trigger: string | Element;
   start?: PositionInput; // Defaults to 'top bottom'.
   end?: PositionInput; // Defaults to 'bottom top'.
   // start is relative to trigger, end to this element. Defaults to trigger itself.
-  endTrigger?: string | HTMLElement;
+  endTrigger?: string | Element;
 }
 
 export interface CreateOverlapScrollOptions extends PassThroughVars {
@@ -52,12 +53,12 @@ export interface CreateOverlapScrollOptions extends PassThroughVars {
   // When omitted (null), or a function returns null, auto-computed as "the distance until cover's
   // top edge arrives".
   end?: CoverEndInput | null;
-  endTrigger?: string | HTMLElement; // Defaults to trigger itself.
+  endTrigger?: string | Element; // Defaults to trigger itself.
 }
 
 interface LayerBase {
-  trigger: HTMLElement;
-  endTrigger: HTMLElement;
+  trigger: Element;
+  endTrigger: Element;
   wrapper: HTMLDivElement | null;
   start: PositionInput;
   // The freeze window (absolute scroll positions, px) handed to GSAP, computed by refresh().
@@ -79,6 +80,7 @@ export interface SceneLayer extends LayerBase {
 
 export interface CoverLayer extends LayerBase {
   kind: 'cover';
+  trigger: HTMLElement;
   cover: HTMLElement;
   end: CoverEndInput | null; // null means "auto-compute the distance to fully cover it".
 }
@@ -98,7 +100,7 @@ export interface CreateStickyPinOptions extends PassThroughVars {
   // Passing both start and top is an error; a null top counts as omitted, as does any start GSAP
   // replaces with its default (null, false, NaN or '').
   top?: number | (() => number);
-  endTrigger?: string | HTMLElement; // Defaults to trigger itself.
+  endTrigger?: string | Element; // Defaults to trigger itself.
   // Which position of endTrigger releases the pin. Defaults to 'bottom top', which holds the pin
   // for endTrigger's own height.
   end?: PositionInput;
@@ -115,6 +117,6 @@ export interface PinLayer {
   // Always a position clause: createStickyPin normalizes a `top` option into one at registration
   // (see its topToStartClause).
   start: PositionInput;
-  endTrigger: HTMLElement;
+  endTrigger: Element;
   end: PositionInput;
 }

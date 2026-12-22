@@ -8,7 +8,7 @@
  * half, which is pure.
  */
 
-import { describeElement, documentTop, measureUsedHeight } from './dom';
+import { describeElement, documentTop, measurePageHeight } from './dom';
 import type { EndSpec, LayerMeasurement, StartSpec } from './freezeWindow';
 import {
   classifyPosition,
@@ -157,14 +157,14 @@ export const measureLayer = (
   viewportHeight: number,
   layer: Layer,
   ownIndex: number,
-  indexByTrigger: ReadonlyMap<HTMLElement, number>,
+  indexByTrigger: ReadonlyMap<Element, number>,
 ): LayerMeasurement => {
   const startResolved = resolveMaybeFn(layer.start);
   const endValue = resolveMaybeFn(layer.end);
   const endResolved = endValue === null ? null : prefixSpacedRelativeEnd(startResolved, endValue);
-  const elementHeight = measureUsedHeight(layer.trigger);
+  const elementHeight = measurePageHeight(layer.trigger);
   const endTriggerIsSelf = layer.endTrigger === layer.trigger;
-  const indicesWhere = (test: (trigger: HTMLElement) => boolean): number[] =>
+  const indicesWhere = (test: (trigger: Element) => boolean): number[] =>
     [...indexByTrigger].filter(([trigger]) => test(trigger)).map(([, index]) => index);
   const endTriggerIndex = indexByTrigger.get(layer.endTrigger) ?? null;
   const end = resolveEndSpec(
@@ -204,7 +204,7 @@ export const measureLayer = (
     endTrigger: {
       isSelf: endTriggerIsSelf,
       index: endTriggerIndex,
-      height: end.mode === 'clause' ? measureUsedHeight(layer.endTrigger) : 0,
+      height: end.mode === 'clause' ? measurePageHeight(layer.endTrigger) : 0,
       // A registered endTrigger counts as enclosing itself: its own pin holds it too.
       enclosedBy: endTriggerInContainer
         ? indicesWhere((trigger) => trigger.contains(layer.endTrigger))

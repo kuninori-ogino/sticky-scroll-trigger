@@ -139,14 +139,14 @@ export const realScroll = (): number | null =>
 // a sticky element (stuck at its inset, or carried to its container's end), or a wrapper dormancy
 // moved past its freeze. Read only; a false yes costs a scroll to 0 and back.
 export const mayBeStuckAround = (
-  from: readonly HTMLElement[],
-  own: ReadonlySet<HTMLElement>,
+  from: readonly Element[],
+  own: ReadonlySet<Element>,
 ): boolean => {
-  const seen = new Set<HTMLElement>();
+  const seen = new Set<Element>();
   const moved = movedPastFreeze();
 
   return from.some((el) => {
-    for (let current: HTMLElement | null = el; current && !seen.has(current)
+    for (let current: Element | null = el; current && !seen.has(current)
       && current !== document.body && current !== document.documentElement;
       current = current.parentElement) {
       seen.add(current);

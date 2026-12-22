@@ -18,6 +18,7 @@ import {
   logicalParent,
   measureDocumentHeightWithoutPinRanges,
   measureDocumentMaxScroll,
+  measurePageHeight,
   measureUsedHeight,
   measureViewportHeight,
   physicalHolder,
@@ -172,11 +173,11 @@ const topToStartClause = (top: number | (() => number)): PositionInput => {
 // first. The exclusion makes that rejection a precondition the compiler checks. A 'max'
 // branch here would instead be dead code that starts running if the caller ever moves its throw.
 const resolvePinReleaseScroll = (
-  endTrigger: HTMLElement,
+  endTrigger: Element,
   classifiedEnd: Exclude<ClassifiedPosition, { kind: 'max' }>,
   engageScroll: number,
   viewportHeight: number,
-  toScroll: (element: HTMLElement, reachedAt: number) => number,
+  toScroll: (element: Element, reachedAt: number) => number,
 ): number => {
   switch (classifiedEnd.kind) {
     case 'dwell':
@@ -189,7 +190,7 @@ const resolvePinReleaseScroll = (
       return toScroll(
         endTrigger,
         documentTop(endTrigger)
-        - resolveAnchorTop(classifiedEnd.value, measureUsedHeight(endTrigger), viewportHeight),
+        - resolveAnchorTop(classifiedEnd.value, measurePageHeight(endTrigger), viewportHeight),
       );
   }
 };
@@ -210,7 +211,7 @@ type ContentPosition = {
   natural: number;
   // By trigger, unique among the layers registered at a time. Infinity for a freeze the scroll
   // is past.
-  consumed: Map<HTMLElement, number>;
+  consumed: Map<Element, number>;
 };
 
 // The number a re-evaluated end gives: measure.ts's liveEnd is only there for these two modes.
@@ -928,7 +929,7 @@ export default class StickyScrollTrigger {
 
     [...this.#layers, ...this.#pinLayers].forEach(({ endTrigger }) => {
       if (!this.#rootElement.contains(endTrigger)) {
-        reads.push(documentTop(endTrigger), measureUsedHeight(endTrigger));
+        reads.push(documentTop(endTrigger), measurePageHeight(endTrigger));
       }
     });
 
@@ -1084,7 +1085,7 @@ export default class StickyScrollTrigger {
   // to the top, which goes to its state for 0.
   static #resetStickyAround(
     self: StickyScrollTrigger | null,
-    from: readonly HTMLElement[],
+    from: readonly Element[],
   ): () => void {
     const withClass = self ?? [...armedInstances].find((instance) => instance.#scrollTriggerClass);
     const cls = (withClass ? withClass.#scrollTriggerClass : null) ?? lastScrollTriggerClass;
@@ -1123,7 +1124,7 @@ export default class StickyScrollTrigger {
 
   // All three resets above, for a measurement of the elements in `from`, which can be anywhere on
   // the page.
-  #resetStickyState(from: readonly HTMLElement[]): () => void {
+  #resetStickyState(from: readonly Element[]): () => void {
     const restoreSceneCoverStickyState = this.#resetSceneCoverStickyState();
     const restorePinStickyState = StickyScrollTrigger.#resetPinStickyState([this]);
     // Its scroll read sees this instance's own unstuck.
@@ -1164,7 +1165,7 @@ export default class StickyScrollTrigger {
 
   // What refresh() reads the position of. A cover is a sibling of its trigger, so only the cover
   // itself adds to what holds the trigger.
-  #measuredElements(): HTMLElement[] {
+  #measuredElements(): Element[] {
     const read = [...this.#layers, ...this.#pinLayers].flatMap((layer) => [
       layer.trigger,
       layer.endTrigger,
@@ -1365,7 +1366,7 @@ export default class StickyScrollTrigger {
       }
 
       const triggerTop = documentTop(layer.trigger);
-      const triggerHeight = measureUsedHeight(layer.trigger);
+      const triggerHeight = measurePageHeight(layer.trigger);
       const triggerMarginBottom = parseFloat(getComputedStyle(layer.trigger).marginBottom) || 0;
       const classifiedStart = classifyPosition(resolvedStart);
 
@@ -1389,7 +1390,7 @@ export default class StickyScrollTrigger {
       // 'max' and a dwell reach resolveAnchorTop here for the reason measure.ts's resolveStartSpec
       // gives.
       const topPx = resolveAnchorTop(classifiedStart.value, triggerHeight, viewportHeight);
-      const toScroll = (element: HTMLElement, reachedAt: number) =>
+      const toScroll = (element: Element, reachedAt: number) =>
         this.#addDwellBeforeReach(element, reachedAt);
       const releaseScroll = resolvePinReleaseScroll(
         layer.endTrigger,
@@ -1434,7 +1435,7 @@ export default class StickyScrollTrigger {
 
     // Registered trigger element -> index. If endTrigger is among these, its already-computed
     // natural absolute position can be reused.
-    const indexByTrigger = new Map<HTMLElement, number>();
+    const indexByTrigger = new Map<Element, number>();
 
     active.forEach((layer, index) => {
       indexByTrigger.set(layer.trigger, index);
@@ -1858,7 +1859,7 @@ export default class StickyScrollTrigger {
       : 0;
     const scroll = (scrollRecord(this.#scrollTriggerClass)?.read() ?? scrollZeroReturnTop()
       ?? window.scrollY) - moved;
-    const consumed = new Map<HTMLElement, number>();
+    const consumed = new Map<Element, number>();
 
     layers.forEach((layer) => {
       if (layer.kind !== 'scene') return;
@@ -2103,9 +2104,9 @@ export default class StickyScrollTrigger {
   // Rejects a trigger a layer or pin of this instance already uses. Two layers on one element would
   // make an endTrigger naming it ambiguous; two pins, or a layer and a pin, would wrap it twice
   // with conflicting sticky behavior.
-  #assertTriggerFree(trigger: HTMLElement, asPin: boolean): void {
+  #assertTriggerFree(trigger: Element, asPin: boolean): void {
     const name = describeElement(trigger);
-    const uses = (list: readonly { trigger: HTMLElement }[]) =>
+    const uses = (list: readonly { trigger: Element }[]) =>
       list.some((existing) => existing.trigger === trigger);
 
     if (asPin) {
@@ -2145,7 +2146,7 @@ export default class StickyScrollTrigger {
   // A cover layer moves and styles trigger's siblings, and a Scene layer measures trigger against
   // the container it wraps, so both need trigger inside it. createStickyPin wraps trigger alone
   // and stays exempt; see #assertTriggerNotEnclosingRoot for its one restriction.
-  #assertTriggerInsideRoot(trigger: HTMLElement, context: string): void {
+  #assertTriggerInsideRoot(trigger: Element, context: string): void {
     // contains() reports true for the container itself, so that case needs its own branch.
     if (trigger === this.#rootElement) {
       throw new Error(
@@ -2531,7 +2532,7 @@ export default class StickyScrollTrigger {
   // freezeWindow.ts's dwellBeforeReach) back onto the static documentTop. Cover layers are
   // excluded, never having changed the document height. Call this only after refresh() has run.
   resolveScrollPosition(
-    elementInput: string | HTMLElement,
+    elementInput: string | Element,
     position: PositionInput,
   ): number {
     // Called from an end function being evaluated again (see #evaluateLiveEnd), it measures the
@@ -2540,7 +2541,7 @@ export default class StickyScrollTrigger {
   }
 
   #resolveScrollPosition(
-    elementInput: string | HTMLElement,
+    elementInput: string | Element,
     position: PositionInput,
   ): number {
     const element = resolveElement(elementInput, 'resolveScrollPosition');
@@ -2581,11 +2582,11 @@ export default class StickyScrollTrigger {
   // position:sticky, the browser engages and disengages it natively as scroll changes, including
   // during the documented function-valued start/end pattern GSAP re-evaluates on its own refresh.
   #resolveClauseScrollPosition(
-    element: HTMLElement,
+    element: Element,
     clause: string,
     viewportHeight: number,
   ): number {
-    const anchorOffset = resolveAnchorTop(clause, measureUsedHeight(element), viewportHeight);
+    const anchorOffset = resolveAnchorTop(clause, measurePageHeight(element), viewportHeight);
     const reachedAt = readThenRestore(
       this.#resetStickyState([element]),
       () => documentTop(element),
@@ -2597,7 +2598,7 @@ export default class StickyScrollTrigger {
   // The scroll that really brings element to reachedAt, its natural reach point. Only elements
   // inside the shared container lag behind the nesting. One after it already has every layer's
   // dwell padding in its documentTop, so adding the dwell would count it twice.
-  #addDwellBeforeReach(element: HTMLElement, reachedAt: number): number {
+  #addDwellBeforeReach(element: Element, reachedAt: number): number {
     if (!this.#rootElement.contains(element)) return reachedAt;
 
     return reachedAt + dwellBeforeReach(reachedAt, this.#engagedWindows());
@@ -2624,7 +2625,7 @@ export default class StickyScrollTrigger {
   // fields are scoped to the class body rather than to `this`. An element outside every given
   // instance's container is measured directly, with no dwell to correct for.
   static getScrollTop(
-    elementInput: string | HTMLElement,
+    elementInput: string | Element,
     instances: readonly StickyScrollTrigger[],
   ): number {
     const element = resolveElement(elementInput, 'StickyScrollTrigger.getScrollTop');

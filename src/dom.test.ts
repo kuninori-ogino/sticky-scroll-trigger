@@ -5,6 +5,7 @@ import {
   captureInlinePosition,
   compareDocumentOrder,
   describeElement,
+  documentTop,
   fitPinBoxes,
   insertSpacers,
   isMovingDom,
@@ -1625,6 +1626,15 @@ describe('insertSpacers', () => {
 
     expect(ids(parent)).toEqual(['a', 'b']);
   });
+
+  it('puts the block for an element inside an <svg> after the outermost one', () => {
+    document.body.innerHTML = '<svg id="outer"><svg><g id="inside"></g></svg></svg><p id="next"></p>';
+
+    insertSpacers([{ after: document.getElementById('inside')!, height: 300 }]);
+
+    expect(Array.from(document.body.children, (el) => el.id || (el as HTMLElement).style.height))
+      .toEqual(['outer', '300px', 'next']);
+  });
 });
 
 describe('measureViewportHeight', () => {
@@ -1632,6 +1642,35 @@ describe('measureViewportHeight', () => {
     document.body.innerHTML = '';
 
     expect(measureViewportHeight()).toBe(window.innerHeight);
+  });
+});
+
+describe('documentTop', () => {
+  // Firefox does this at some scroll positions. Rounded down, the <svg> would no longer tie with
+  // the HTML elements level with it.
+  it('rounds an <svg> painted a hair short of a half up, as offsetTop does', () => {
+    document.body.innerHTML = '<svg style="transform: none"></svg>';
+
+    const svg = document.querySelector('svg') as SVGSVGElement;
+    const box = { top: 500.49998, height: 10, width: 10 } as DOMRect;
+
+    svg.getClientRects = () => [box] as unknown as DOMRectList;
+    svg.getBoundingClientRect = () => box;
+
+    expect(documentTop(svg)).toBe(501);
+  });
+
+  it('reads an HTML element made in an iframe\'s document like any other', () => {
+    document.body.innerHTML = '<iframe></iframe>';
+
+    const foreign = document.querySelector('iframe')!.contentDocument!.createElement('span');
+
+    document.body.append(foreign);
+    Object.defineProperties(foreign, { offsetTop: { value: 120 }, offsetHeight: { value: 46 } });
+
+    expect(foreign).not.toBeInstanceOf(HTMLElement);
+    expect(documentTop(foreign)).toBe(120);
+    expect(measureUsedHeight(foreign)).toBe(46);
   });
 });
 

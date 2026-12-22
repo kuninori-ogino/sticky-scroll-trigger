@@ -198,6 +198,8 @@ Call them on the instance (`sticky.createStickyTrigger(...)`) rather than destru
 
 Like `root`, every `trigger`/`endTrigger`/`cover` option below also accepts a CSS selector string (in addition to an `HTMLElement`), resolved via `document.querySelector`, the same as GSAP ScrollTrigger's own `trigger`/`endTrigger`. Throws an error if the selector matches no elements.
 
+Every `endTrigger`, and the `trigger` of `createStickyTrigger` and `createResolvedTrigger`, can be an SVG element too. An element inside an `<svg>` is read where it's painted, as in GSAP, so a tween that moves or scales it can move the window, and a rotated, skewed or scaled-to-0 `<svg>` puts the window off. Every method but `createResolvedTrigger` reads it before GSAP reverts scrubbed tweens, so those move the window on each refresh mid-page. Use the `<svg>` itself instead, which is read where it's painted only if it has a `translate`, `rotate` or `scale` property of its own (a 2D `transform` is fine) or is inside an element that's rotated, skewed, flipped, scaled to 0 or scrolled on its own.
+
 `trigger` is required by every method here, unlike GSAP's own: a plain ScrollTrigger can leave it out and take its range from `start`/`end` alone. Every method here either wraps `trigger` or measures from it, so there is nothing to work from without one.
 
 ### `createStickyTrigger(options)`
@@ -398,7 +400,7 @@ If you need different reference elements or custom progress logic, use `resolveS
 
 ### `resolveScrollPosition(element, position)`
 
-For any element inside the shared container (registered or not), returns the absolute scroll position (px) for GSAP position syntax (`element` + `position`). As with `trigger`/`endTrigger`/`cover` above, `element` also accepts a CSS selector string in addition to an `HTMLElement`. Use this to keep plain ScrollTriggers inside nested sticky in sync with real scroll distance. An element outside the container gets no dwell added, since the scenes don't hold it back. If `start` and `end` use the same element, [`createResolvedTrigger`](#createresolvedtriggeroptions) is usually simpler.
+For any element inside the shared container (registered or not), returns the absolute scroll position (px) for GSAP position syntax (`element` + `position`). As with `endTrigger` above, `element` is an HTML or SVG element, or a CSS selector string. Use this to keep plain ScrollTriggers inside nested sticky in sync with real scroll distance. An element outside the container gets no dwell added, since the scenes don't hold it back. If `start` and `end` use the same element, [`createResolvedTrigger`](#createresolvedtriggeroptions) is usually simpler.
 
 ```ts
 const sticky = new StickyScrollTrigger(".container__inner");

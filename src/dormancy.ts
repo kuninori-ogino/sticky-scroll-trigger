@@ -13,6 +13,7 @@ import {
   boxParent,
   captureInline,
   compareDocumentOrder,
+  isTransformed,
   measureDocumentHeight,
   restoreInline,
 } from './dom';
@@ -131,10 +132,6 @@ export const invertStuckUnion = (
 
   return scroll;
 };
-
-const isTransformed = (style: CSSStyleDeclaration): boolean =>
-  [style.transform, style.translate, style.scale, style.rotate]
-    .some((value) => value !== undefined && value !== '' && value !== 'none');
 
 // Whether el or an ancestor is transformed, which moves the box getBoundingClientRect reports
 // away from where the layout has it. memo keeps nested records from walking a shared chain again.
@@ -841,7 +838,7 @@ export const dormancyAtScrollZero = (skip: ReadonlySet<HTMLElement> = new Set())
 
 // What the table has moved down past its freeze: at scroll 0 it may sit elsewhere, at the top of
 // its travel or stuck.
-export const movedPastFreeze = (): ReadonlySet<HTMLElement> =>
+export const movedPastFreeze = (): ReadonlySet<Element> =>
   new Set(records.filter((record) => record.state === 'after' && record.travel > 0)
     .map((record) => record.el));
 
