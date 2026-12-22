@@ -2,32 +2,37 @@
  * DOM helpers for building the nested sticky structure and measuring positions.
  */
 
-export const resolveRoot = (root: string | HTMLElement): HTMLElement => {
-  const el = typeof root === 'string' ? document.querySelector<HTMLElement>(root) : root;
+// The element a caller's value stands for: itself, a CSS selector's first match in the whole
+// document or, as in GSAP, a list's first entry. The types leave lists out, but plain JavaScript
+// passes them.
+const resolveTarget = (value: unknown, subject: string): Element => {
+  const isSelector = typeof value === 'string';
+  const target = isSelector ? document.querySelector(value) : value;
 
-  if (!el) {
-    const description = typeof root === 'string' ? `"${root}"` : String(root);
-
-    throw new Error(`StickyScrollTrigger: root ${description} not found`);
+  if (target === null || target === undefined) {
+    throw new Error(`${subject} ${isSelector ? `"${value}"` : String(value)} not found`);
   }
 
-  return el;
-};
+  // Not by instanceof (see hasOffsets), and ahead of the lists: a <form> and a <select> have a
+  // length too.
+  if ((target as Node).nodeType === Node.ELEMENT_NODE) return target as Element;
 
-// Resolves a trigger/endTrigger/cover option given as either an element or a CSS selector
-// string (GSAP ScrollTrigger's trigger/endTrigger accept both forms). The selector is resolved
-// against the whole document, not scoped to the shared container.
-export const resolveElement = <T extends Element>(value: string | T, context: string): T => {
-  const el = typeof value === 'string' ? document.querySelector<T>(value) : value;
-
-  if (!el) {
-    const description = typeof value === 'string' ? `"${value}"` : String(value);
-
-    throw new Error(`${context}: element ${description} not found`);
+  if (typeof target === 'object' && 'length' in target) {
+    return resolveTarget((target as ArrayLike<unknown>)[0], subject);
   }
 
-  return el;
+  throw new Error(
+    `${subject} ${String(value)} is not a DOM element or a selector string (for a ref, pass the `
+    + 'element it holds)',
+  );
 };
+
+export const resolveRoot = (root: string | HTMLElement): HTMLElement =>
+  resolveTarget(root, 'StickyScrollTrigger: root') as HTMLElement;
+
+// Resolves a trigger/endTrigger/cover option or a method's element argument.
+export const resolveElement = <T extends Element>(value: string | T, context: string): T =>
+  resolveTarget(value, `${context}: element`) as T;
 
 // Resolves endTrigger, defaulting to trigger when it's falsy, as GSAP's
 // `vars.endTrigger || trigger` does. Every registration method shares this default.

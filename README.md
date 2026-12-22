@@ -196,7 +196,7 @@ Creates an instance that treats `root` (a selector string or `HTMLElement`) as t
 
 Call them on the instance (`sticky.createStickyTrigger(...)`) rather than destructuring them out: a destructured method loses its `this` binding.
 
-Like `root`, every `trigger`/`endTrigger`/`cover` option below also accepts a CSS selector string (in addition to an `HTMLElement`), resolved via `document.querySelector`, the same as GSAP ScrollTrigger's own `trigger`/`endTrigger`. Throws an error if the selector matches no elements.
+Like `root`, every `trigger`/`endTrigger`/`cover` option below also accepts a CSS selector string (in addition to an `HTMLElement`), resolved via `document.querySelector`, the same as GSAP ScrollTrigger's own `trigger`/`endTrigger`. Throws an error if the selector matches no elements. In plain JavaScript, a `NodeList` or an array gives its first element, as in GSAP, and a ref object throws: pass the element it holds (`ref.current`).
 
 Every `endTrigger`, and the `trigger` of `createStickyTrigger` and `createResolvedTrigger`, can be an SVG element too. An element inside an `<svg>` is read where it's painted, as in GSAP, so a tween that moves or scales it can move the window, and a rotated, skewed or scaled-to-0 `<svg>` puts the window off. Every method but `createResolvedTrigger` reads it before GSAP reverts scrubbed tweens, so those move the window on each refresh mid-page. Use the `<svg>` itself instead, which is read where it's painted only if it has a `translate`, `rotate` or `scale` property of its own (a 2D `transform` is fine) or is inside an element that's rotated, skewed, flipped, scaled to 0 or scrolled on its own.
 

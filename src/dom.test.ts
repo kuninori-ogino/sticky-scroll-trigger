@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import gsap from 'gsap';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   captureInline,
@@ -71,6 +72,14 @@ describe('resolveRoot', () => {
       'StickyScrollTrigger: root null not found',
     );
   });
+
+  it('takes the first of a list, and throws for a ref object', () => {
+    document.body.innerHTML = '<div id="first"></div><div></div>';
+    expect(resolveRoot(document.querySelectorAll('div') as unknown as HTMLElement).id).toBe('first');
+    expect(() => resolveRoot({ current: document.body } as unknown as HTMLElement)).toThrow(
+      'StickyScrollTrigger: root [object Object] is not a DOM element or a selector string',
+    );
+  });
 });
 
 describe('resolveElement', () => {
@@ -96,6 +105,38 @@ describe('resolveElement', () => {
     document.body.innerHTML = '';
     expect(() => resolveElement('.Missing', 'createStickyTrigger')).toThrow(
       /createStickyTrigger: element "\.Missing" not found/,
+    );
+  });
+
+  // The types reject all of these; plain JavaScript passes them.
+  it('takes the first entry of a list, as GSAP does', () => {
+    document.body.innerHTML = '<div id="first"></div><div id="second"></div>';
+
+    const all = document.querySelectorAll('div');
+
+    for (const list of [all, Array.from(all), { 0: all[0], length: 1 }, ['#first', '#second']]) {
+      const el = resolveElement(list as unknown as Element, 'createStickyTrigger');
+
+      expect(el.id).toBe('first');
+      expect(gsap.utils.toArray(list as never)[0]).toBe(el);
+    }
+  });
+
+  it('returns a <form> or a <select> itself, though both have a length', () => {
+    document.body.innerHTML = '<form><input></form><select><option></option></select>';
+
+    for (const el of document.querySelectorAll('form, select')) {
+      expect(resolveElement(el, 'createStickyTrigger')).toBe(el);
+    }
+  });
+
+  it('throws for an empty list, and for a ref object in place of the element it holds', () => {
+    const resolve = (value: unknown) => () =>
+      resolveElement(value as Element, 'createStickyTrigger');
+
+    expect(resolve([])).toThrow('createStickyTrigger: element undefined not found');
+    expect(resolve({ current: document.body })).toThrow(
+      'createStickyTrigger: element [object Object] is not a DOM element or a selector string (for a ref, pass the element it holds)',
     );
   });
 });
