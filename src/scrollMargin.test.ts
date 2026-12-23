@@ -410,6 +410,59 @@ describe('restore', () => {
   });
 });
 
+// Where the animation drives the ramps, applyRamps() writes over it only while the page loads.
+describe('applyRamps() on the CSS ramp', () => {
+  // Loads a copy of the module that takes the CSS ramp, with the given performance.
+  const createCssSync = async (performance: object) => {
+    vi.stubGlobal('performance', performance);
+    vi.spyOn(CSS, 'supports').mockReturnValue(true);
+    vi.resetModules();
+
+    const fresh = await import('./scrollMargin');
+    const sync = fresh.createScrollMarginSync(query('.root'), 'div[id]');
+
+    live.push(sync);
+    sync.sync([dwell(500, 1000)], query('.root'), naturalTops);
+
+    return sync;
+  };
+
+  const loadedAt = (loadEventEnd: number) => ({ getEntriesByType: () => [{ loadEventEnd }] });
+  const written = () => query('.root').style.cssText;
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('holds the current values for a frame while the page loads', async () => {
+    const frames: FrameRequestCallback[] = [];
+
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame));
+
+    const sync = await createCssSync(loadedAt(0));
+
+    sync.applyRamps(750);
+    expect(written()).toMatch(/^--sst\d+-c0: 250px !important;$/);
+
+    frames.forEach((frame) => frame(0));
+    expect(written()).toBe('');
+  });
+
+  it('leaves the values to the animation once the page has loaded', async () => {
+    const sync = await createCssSync(loadedAt(1200));
+
+    sync.applyRamps(750);
+    expect(written()).toBe('');
+  });
+
+  it('runs where performance has no getEntriesByType, as in jsdom', async () => {
+    const sync = await createCssSync({});
+
+    expect(() => sync.applyRamps(750)).not.toThrow();
+    expect(written()).toBe('');
+  });
+});
+
 // The branch the unit tests take, standing in for the CSS ramp where scroll-driven animations or
 // constructed stylesheets are missing. It writes the same h_i values the keyframes below would.
 describe('the JS ramp fallback', () => {

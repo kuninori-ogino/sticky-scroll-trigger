@@ -242,7 +242,7 @@ Each `refresh()` runs these steps in order (`#refreshLayout` holds steps 1 to 9)
 8. Read what the padding moves (phase 2): a cover's `endTrigger` outside the container and the document height for a cover's `'max'`, planning the covers again from them, then every pin with its range cleared, running its start/end functions.
 9. Write every sticky top and pin range, then sync the scroll margins to the settled freeze windows.
 10. Rebuild the page-level dormancy table, also after a throw in steps 1 to 9.
-11. Write the scroll-margin ramps from the current scroll, on engines that drive them from script.
+11. Write the scroll-margin ramps from the current scroll, on engines that drive them from script, and on the others, for one frame, while the page loads.
 12. After a kill, when nothing threw, keep the content at the viewport's top in place: move GSAP's scroll record inside GSAP's refresh, or scroll.
 13. Rethrow the error from steps 1 to 9, if there was one.
 

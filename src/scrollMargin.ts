@@ -70,6 +70,12 @@
  * every engine that lacks scroll timelines was verified to tolerate a `scroll-margin-top` that
  * keeps changing through an in-flight smooth scroll.
  *
+ * A scroll timeline advances once a frame, so just after a scroll the ramps still hold the values
+ * from before it. That shows on a page opened at a `#hash`: the browser can scroll to the fragment
+ * a second time (Chromium on a layout before the load event, WebKit and Firefox right after it),
+ * overshooting by the dwell the first scroll passed. So while the page loads, `applyRamps` holds
+ * the current values inline for a frame, `!important` to win over the animation.
+ *
  * Each `c_k` rides a ramp on its own wrapper, across the scroll window where it can change (see
  * planCarryRamps), and only for a wrapper holding a target: a changing inherited property restyles
  * everything below it on every frame.
@@ -176,6 +182,15 @@ const supportsConstructedStyleSheets = typeof CSSStyleSheet === 'function'
   && typeof document !== 'undefined'
   && Array.isArray(document.adoptedStyleSheets);
 const usesCssRamp = supportsScrollDrivenAnimations && supportsConstructedStyleSheets;
+
+// True inside load listeners too, where readyState already reads 'complete', and for good on a page
+// whose load event never comes. jsdom's own performance has no getEntriesByType.
+const isPageLoading = () => {
+  const entries = performance.getEntriesByType?.('navigation') as
+    PerformanceNavigationTiming[] | undefined;
+
+  return entries?.[0]?.loadEventEnd === 0;
+};
 
 // Builds the stylesheet that ramps one registered custom property per Scene layer across that
 // layer's own freeze window, and one per cover wrapper in carries across its own window. Written
@@ -321,40 +336,57 @@ export const createScrollMarginSync = (
   let written = new Set<HTMLElement>();
   let sheet: CSSStyleSheet | null = null;
   let sheetText: string | null = null;
-  let animationHost: HTMLElement | null = null;
-  // Read by applyJsRamp below; kept current by every sync() call. Only meaningful when usesCssRamp
-  // is false, since that's the one case nothing else keeps these custom properties current (see
-  // the module doc comment's "scroll-dependent half" section).
-  let jsRamps: readonly SceneDwell[] = [];
-  let jsHost: HTMLElement | null = null;
+  // What writeRamps below reads, kept current by every sync() call.
+  let rampScenes: readonly SceneDwell[] = [];
+  let rampHost: HTMLElement | null = null;
   // Cover wrappers carrying a ramp of their own, outermost first, and which earlier ones hold each.
-  let carryHosts: HTMLElement[] = [];
-  let jsCarries: readonly PlannedCarry[] = [];
+  let rampCarries: readonly PlannedCarry[] = [];
+  // Values written over the animation, and the frame that hands them back to it.
+  let heldValues: { el: HTMLElement; property: string }[] = [];
+  let releaseFrame = 0;
 
-  const applyJsRamp = (scroll = window.scrollY) => {
+  const releaseHeldValues = () => {
+    cancelAnimationFrame(releaseFrame);
+    heldValues.forEach(({ el, property }) => el.style.removeProperty(property));
+    heldValues = [];
+  };
+
+  const writeRamp = (el: HTMLElement, property: string, px: number) => {
+    el.style.setProperty(property, `${px}px`, usesCssRamp ? PRIORITY : '');
+
+    if (usesCssRamp) heldValues.push({ el, property });
+  };
+
+  const writeRamps = (scroll = window.scrollY) => {
     let consumedAll = 0;
 
-    jsRamps.forEach((scene, index) => {
+    rampScenes.forEach((scene, index) => {
       const consumed = Math.min(
         Math.max(scroll - scene.freezeStart, 0),
         scene.freezeEnd - scene.freezeStart,
       );
 
       consumedAll += consumed;
-      jsHost?.style.setProperty(`--${instanceId}-c${index}`, `${consumed}px`);
+
+      if (rampHost) writeRamp(rampHost, `--${instanceId}-c${index}`, consumed);
     });
 
     const carried: number[] = [];
 
-    jsCarries.forEach(({ carry, outer, atTop }, index) => {
+    rampCarries.forEach(({ carry, outer, atTop }, index) => {
       const held = outer.reduce((sum, k) => sum + carried[k], 0);
 
       carried[index] = carriedAt(scroll, consumedAll, held, carry);
-      carry.wrapper.style.setProperty(`--${instanceId}-w${index}`, `${carried[index] - atTop}px`);
+      writeRamp(carry.wrapper, `--${instanceId}-w${index}`, carried[index] - atTop);
     });
+
+    if (heldValues.length) {
+      cancelAnimationFrame(releaseFrame);
+      releaseFrame = requestAnimationFrame(releaseHeldValues);
+    }
   };
 
-  const onScroll = () => applyJsRamp();
+  const onScroll = () => writeRamps();
 
   if (usesJsRamp) window.addEventListener('scroll', onScroll, { passive: true });
 
@@ -372,60 +404,52 @@ export const createScrollMarginSync = (
     }
   };
 
-  const dropCarry = (wrapper: HTMLElement, index: number) => {
+  const dropCarry = ({ carry: { wrapper } }: PlannedCarry, index: number) => {
     wrapper.removeAttribute(`data-${instanceId}-w`);
     wrapper.style.removeProperty(`--${instanceId}-w${index}`);
   };
 
   const stopRamps = () => {
+    releaseHeldValues();
+
     if (sheet) {
       document.adoptedStyleSheets = document.adoptedStyleSheets.filter((one) => one !== sheet);
       sheet = null;
     }
 
-    animationHost?.removeAttribute(`data-${instanceId}`);
-    animationHost = null;
-    carryHosts.forEach(dropCarry);
-    carryHosts = [];
-    jsRamps = [];
-    jsHost = null;
-    jsCarries = [];
+    rampHost?.removeAttribute(`data-${instanceId}`);
+    rampHost = null;
+    rampScenes = [];
+    rampCarries.forEach(dropCarry);
+    rampCarries = [];
   };
 
   // Points the Scene ramps at host and each carry at its wrapper, and starts them: the CSS
   // animation where it runs, else the scroll listener's values, which applyRamps() writes once
-  // the caller is done with layout. Where the animation runs, those writes would only lose to it
-  // in the cascade, so they're skipped.
+  // the caller is done with layout.
   const startRamps = (
     ramps: readonly SceneDwell[],
     host: HTMLElement | null,
     carries: readonly PlannedCarry[],
   ) => {
-    if (animationHost !== host) {
-      animationHost?.removeAttribute(`data-${instanceId}`);
-      animationHost = host;
-      animationHost?.setAttribute(`data-${instanceId}`, '');
+    if (rampHost !== host) {
+      rampHost?.removeAttribute(`data-${instanceId}`);
+      rampHost = host;
+      rampHost?.setAttribute(`data-${instanceId}`, '');
     }
 
-    const wrappers = carries.map(({ carry }) => carry.wrapper);
-
-    carryHosts.forEach((wrapper, index) => {
-      if (wrappers[index] !== wrapper) dropCarry(wrapper, index);
+    rampCarries.forEach((old, index) => {
+      if (carries[index]?.carry.wrapper !== old.carry.wrapper) dropCarry(old, index);
     });
-    wrappers.forEach((wrapper, index) => {
+    carries.forEach(({ carry: { wrapper } }, index) => {
       if (wrapper.getAttribute(`data-${instanceId}-w`) !== `${index}`) {
         wrapper.setAttribute(`data-${instanceId}-w`, `${index}`);
       }
     });
-    carryHosts = wrappers;
+    rampScenes = ramps;
+    rampCarries = carries;
 
-    if (usesJsRamp) {
-      jsRamps = ramps;
-      jsHost = host;
-      jsCarries = carries;
-
-      return;
-    }
+    if (usesJsRamp) return;
 
     if (!sheet) {
       sheet = new CSSStyleSheet();
@@ -591,12 +615,13 @@ export const createScrollMarginSync = (
       written = next;
     },
 
-    // Writes the JS ramp's values for the current scroll, so the targets' calc() holds even if no
-    // scroll event comes before the next scroll-into-view. Separate from sync() because reading the
-    // scroll forces a layout, which refresh() puts off until dormancy has demoted the far layers.
+    // Writes the ramps' values for the current scroll, so the targets' calc() holds even if no
+    // scroll event comes before the next scroll-into-view. Where the animation runs, only while the
+    // page loads (see the module doc comment). Separate from sync() because reading the scroll
+    // forces a layout, which refresh() puts off until dormancy has demoted the far layers.
     // `scroll` is the one a measurement at 0 goes back to.
     applyRamps(scroll?: number): void {
-      applyJsRamp(scroll);
+      if (usesJsRamp || isPageLoading()) writeRamps(scroll);
     },
 
     restore(): void {

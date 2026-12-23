@@ -2516,7 +2516,19 @@ export default class StickyScrollTrigger {
         };
 
         addGsapListener(cls, 'refreshInit', onGsapRefresh);
-        requestAnimationFrame(() => (queued ? this.#runWhenAtRest(cls, run) : run()));
+        requestAnimationFrame(() => {
+          if (queued) {
+            // If the page opened at a #hash, the refresh's first layout can make Chromium scroll
+            // to it again (see scrollMargin.ts). The target can be in any instance. The scroll is
+            // read once, since a read after a write would force that layout early.
+            const scroll = window.scrollY;
+
+            armedInstances.forEach((one) => one.#scrollMarginSync?.applyRamps(scroll));
+            this.#runWhenAtRest(cls, run);
+          } else {
+            run();
+          }
+        });
       }
 
       created = true;

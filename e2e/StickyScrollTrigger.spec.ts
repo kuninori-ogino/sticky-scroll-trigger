@@ -3384,6 +3384,74 @@ test('a native same-page anchor lands exactly on target with the JS ramp, from a
   await expectAnchorsToLand(page);
 });
 
+// Opens hashOnLoad.html at the hash and returns where the page settles. held keeps the load event
+// from coming: 'late' lets it come once the page has settled, 'never' doesn't.
+const openAtHash = async (
+  page: Page,
+  hash: string,
+  { setup = '', held }: { setup?: string; held?: 'late' | 'never' } = {},
+) => {
+  const settle = () => page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 300)));
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  await page.route('**/held.js', async (route) => {
+    await released;
+    await route.fulfill({ contentType: 'text/javascript', body: '' });
+  });
+
+  const query = [setup && `setup=${setup}`, held && 'held'].filter(Boolean).join('&');
+
+  await page.goto(`/fixtures/hashOnLoad.html?${query}#${hash}`, { waitUntil: 'commit' });
+  await page.waitForFunction(() => (window as never as { __setUp?: boolean }).__setUp);
+
+  if (held) {
+    await settle();
+    expect(await page.evaluate(() => document.readyState)).not.toBe('complete');
+  }
+
+  if (held !== 'never') {
+    release();
+    await page.waitForFunction(() => document.readyState === 'complete');
+    await settle();
+  }
+
+  return page.evaluate(() => Math.round(window.scrollY));
+};
+
+// The browser can scroll to the fragment twice while the page loads. The ramps still held their
+// values for scroll 0 the second time, so the page opened past the target by the dwell above it
+// (3000 instead of 2400).
+for (const [hash, top] of [['afterOne', 2400], ['afterTwo', 5200]] as const) {
+  test(`a page opened at #${hash} lands on it`, async ({ page }) => {
+    expect(await openAtHash(page, hash)).toBe(top);
+  });
+
+  test(`a page opened at #${hash} lands on it with the layers created on load`, async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName === 'chromium', 'Chromium has scrolled for the last time by then, as under GSAP\'s pin.');
+
+    expect(await openAtHash(page, hash, { setup: 'load' })).toBe(top);
+  });
+
+  test(`a page opened at #${hash} lands on it with the layers created on DOMContentLoaded and a late load`, async ({ page }) => {
+    expect(await openAtHash(page, hash, { setup: 'DOMContentLoaded', held: 'late' })).toBe(top);
+  });
+
+  test(`a page opened at #${hash} lands on it with the layers created on DOMContentLoaded and no load event`, async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName === 'firefox', 'Firefox scrolls again only after load, as under GSAP\'s pin.');
+
+    expect(await openAtHash(page, hash, { setup: 'DOMContentLoaded', held: 'never' })).toBe(top);
+  });
+}
+
 // A cover's wrapper holds everything before trigger stuck until the cover's parent ends, carrying
 // it down the page. A jump from below the cover's start landed late by that carry (at 1720 from
 // 2500 for an element arriving at 0); now one from anywhere lands where a jump from the top does

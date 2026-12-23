@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>hashOnLoad fixture</title>
+    <style>
+      body {
+        margin: 0;
+      }
+      header {
+        height: 200px;
+      }
+      section {
+        height: 800px;
+      }
+      .tail {
+        height: 5000px;
+      }
+    </style>
+  </head>
+  <body>
+    <header></header>
+    <div class="one">
+      <section></section>
+      <section id="sceneOne"></section>
+      <section id="afterOne"></section>
+    </div>
+    <div class="two">
+      <section></section>
+      <section id="sceneTwo"></section>
+      <section id="afterTwo"></section>
+    </div>
+    <div class="tail"></div>
+
+    <script>
+      // ?held keeps the load event waiting on a script the test answers.
+      if (new URLSearchParams(location.search).has('held')) {
+        const script = document.createElement('script');
+
+        script.src = 'held.js';
+        document.body.append(script);
+      }
+    </script>
+    <script type="module">
+      import gsap from 'gsap';
+      import { ScrollTrigger } from 'gsap/ScrollTrigger';
+      import StickyScrollTrigger from '../../src/index.ts';
+
+      gsap.registerPlugin(ScrollTrigger);
+
+      const setup = () => {
+        const layers = [
+          ['.one', '#sceneOne', '+=600'],
+          ['.two', '#sceneTwo', '+=400'],
+        ];
+
+        layers.forEach(([root, trigger, end]) => {
+          const sticky = new StickyScrollTrigger(root);
+
+          ScrollTrigger.create(sticky.createStickyTrigger({ trigger, end }));
+          sticky.refresh();
+        });
+        window.__setUp = true;
+      };
+
+      // ?setup=DOMContentLoaded or load runs setup on that event.
+      const event = new URLSearchParams(location.search).get('setup');
+
+      if (event) {
+        (event === 'load' ? window : document).addEventListener(event, setup);
+      } else {
+        setup();
+      }
+    </script>
+  </body>
+</html>
