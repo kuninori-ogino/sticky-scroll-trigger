@@ -518,6 +518,16 @@ Pinning decouples an element's position in the document from the scroll position
 - A CSS `transition` that covers a target's `scroll-margin-top` (`transition: all .3s`, say) makes links to it land off: in Firefox, each `refresh()` can add the correction again, and in Safari 26 and later, the correction lags behind the scroll until the transition ends. List the properties to transition instead of `all`
 - The shared container's own `id` gets no correction, so a link to it (a skip link to `#main`, say) followed from partway down the page lands late by the dwell already passed. Put the `id` on an element around the container or on the first one inside it
 - The default `'[id]'` covers everything inside the shared container that a fragment link or `:target` can reach. Find-in-page and keyboard focus can scroll to arbitrary elements, which this doesn't cover; widen the selector if that matters to you, and a fixed header's `scroll-margin-top` rule (above) with it
+- Each `refresh()` measures and writes to every match, so narrow the selector to skip ids no link points to, such as an inline SVG's gradients or a `<template>`. A link to an element you leave out lands short
+
+  ```ts
+  const sticky = new StickyScrollTrigger(".container__inner", {
+    // An <svg>'s own id stays in.
+    scrollMarginTargets: "[id]:not(svg *, template)",
+    // Or name what your links target: "section[id], h2[id], h3[id]"
+  });
+  ```
+
 - To take this over yourself, pass `scrollMarginTargets: null` and compute positions with [`getScrollTop`](#stickyscrolltriggergetscrolltopelement-instances) instead. Don't do both: a handler that reads `scroll-margin-top` and also applies `getScrollTop` would count the correction twice
 
 ## Nested sticky performance
