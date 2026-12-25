@@ -1,12 +1,14 @@
 // Measurements at scroll 0, where GSAP measures, and the scroll they go back to: page state every
 // instance shares. Also tells the library's own trip from the page scrolling.
 
+import { settleSmoothScroll } from './dom';
 import { dormancyAfterScrollZero, dormancyAtScrollZero, movedPastFreeze } from './dormancy';
 import {
   isRefreshing,
   isScrolling,
   isScrollingOrUpdating,
   scrollRecord,
+  smoothScroller,
   syncScrollCache,
 } from './gsap';
 import type { ScrollTriggerClass } from './gsap';
@@ -110,7 +112,12 @@ export const gsapScrollToZero = (cls: ScrollTriggerClass | null): (() => void) =
 
   const record = scrollRecord(cls, true);
 
-  if (!record || record.read() === 0) return () => {};
+  if (!record) return () => {};
+
+  // Before the check: a kill's catch-up can write a record of 0 with the page still scrolled down.
+  settleSmoothScroll(smoothScroller(cls));
+
+  if (record.read() === 0) return () => {};
 
   const fromRest = !isUserScrolling(cls);
 

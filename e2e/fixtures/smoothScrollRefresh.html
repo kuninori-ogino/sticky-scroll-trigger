@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>smoothScrollRefresh fixture</title>
+    <style>
+      body {
+        margin: 0;
+      }
+      .smooth {
+        scroll-behavior: smooth;
+      }
+      section {
+        height: 900px;
+      }
+      #inner {
+        height: 100px;
+      }
+    </style>
+    <script>
+      // On before GSAP registers, which reads it once. ?auto leaves it off.
+      if (!window.location.search) document.documentElement.className = 'smooth';
+    </script>
+  </head>
+  <body>
+    <div class="root">
+      <section class="lead"></section>
+      <section class="covered"><div id="inner"></div></section>
+      <section class="cover"></section>
+      <section class="covered2"></section>
+      <section class="cover2"></section>
+    </div>
+    <section></section>
+
+    <script type="module">
+      import gsap from 'gsap';
+      import { ScrollTrigger } from 'gsap/ScrollTrigger';
+      import StickyScrollTrigger from '../../src/index.ts';
+
+      gsap.registerPlugin(ScrollTrigger);
+
+      const sticky = new StickyScrollTrigger('.root');
+      let measured = 0;
+
+      ScrollTrigger.create(
+        sticky.createOverlapScroll({
+          trigger: '.covered',
+          start: () => {
+            measured += 1;
+
+            return 'bottom bottom';
+          },
+        }),
+      );
+      ScrollTrigger.create(sticky.createOverlapScroll({ trigger: '.covered2' }));
+
+      // The page's own trigger, which GSAP measures inside what the covers keep stuck.
+      const inner = ScrollTrigger.create({ trigger: '#inner', start: 'top 80%', end: 'top 20%' });
+
+      sticky.refresh();
+
+      window.__window = () => [Math.round(inner.start), Math.round(inner.end)];
+      window.__isScrolling = () => ScrollTrigger.isScrolling();
+      // How many times a GSAP refresh has the layers measure.
+      window.__refresh = () => {
+        measured = 0;
+        ScrollTrigger.refresh();
+
+        return measured;
+      };
+      window.__ready = true;
+    </script>
+  </body>
+</html>

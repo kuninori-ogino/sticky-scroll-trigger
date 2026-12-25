@@ -2968,6 +2968,54 @@ test('killing a pin grown since the last refresh() moves the Scene layer below i
   expect(result.after).toEqual({ module: 500, gsap: 500 });
 });
 
+// GSAP's refresh turns smooth off and scrolls to 0 to measure, but Chromium and Firefox still
+// scrolled smoothly, so GSAP measured partway down the page, with what the covers hold still stuck.
+test('under scroll-behavior: smooth, a GSAP refresh while scrolled down measures the page\'s own triggers correctly', async ({ page }) => {
+  interface SmoothScrollRefreshWindow {
+    __ready: boolean;
+    __window: () => number[];
+    __isScrolling: () => boolean;
+    __refresh: () => number;
+  }
+
+  const open = async (query: string) => {
+    await page.goto(`/fixtures/smoothScrollRefresh.html${query}`);
+    await page.waitForFunction(() => (window as never as SmoothScrollRefreshWindow).__ready);
+  };
+
+  const refreshAt = async (top: number) => {
+    await page.evaluate(async (y) => {
+      window.scrollTo({ top: y, behavior: 'instant' });
+      // The scroll event, which GSAP counts a scroll from, can come a frame later.
+      await new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+      });
+    }, top);
+    await page.waitForFunction(
+      () => !(window as never as SmoothScrollRefreshWindow).__isScrolling(),
+    );
+
+    return page.evaluate(() => {
+      const w = window as never as SmoothScrollRefreshWindow;
+      const measured = w.__refresh();
+
+      return { measured, window: w.__window(), scroll: window.scrollY };
+    });
+  };
+
+  await open('?auto');
+
+  const { measured } = await refreshAt(1300);
+
+  await open('');
+
+  // #inner's top is at 900: 80% and 20% of the 720px viewport above it.
+  for (const top of [1300, 3000]) {
+    expect(await refreshAt(top)).toEqual({ measured, window: [324, 756], scroll: top });
+    await expect(page.locator('html')).toHaveCSS('scroll-behavior', 'smooth');
+  }
+});
+
 // GSAP measures a new trigger at the current scroll, where stuck Scene layers have moved the pin.
 // createStickyPin's onRefreshInit queues the refresh GSAP's own pin gets after creation.
 interface PinCreateMidPageWindow {

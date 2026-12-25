@@ -189,6 +189,13 @@ export const measureViewportHeight = (): number => {
 export const measureDocumentHeight = (): number =>
   document.documentElement.scrollHeight || document.body.scrollHeight;
 
+// Lets GSAP's refresh scroll to 0 at once under scroll-behavior: smooth. Chromium and Firefox go by
+// the last computed style, so GSAP's own auto, written just before it scrolls, comes too late. The
+// measurement after this one computes it. GSAP puts smooth back (ScrollTrigger.js:554).
+export const settleSmoothScroll = (scroller: HTMLElement | null): void => {
+  if (scroller) scroller.style.scrollBehavior = 'auto';
+};
+
 // Every pin range on the page, whichever instance wrapped it. Module-level because another
 // instance's range, sized for a longer page, sticks out past the end until that instance
 // refreshes, and would otherwise be measured as page.

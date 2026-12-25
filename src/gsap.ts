@@ -97,6 +97,14 @@ export const syncScrollCache = (cls: ScrollTriggerClass | null | undefined): voi
   }
 };
 
+// The element whose scroll-behavior: smooth GSAP's refresh turns off (ScrollTrigger.js:508-510).
+export const smoothScroller = (cls: ClassArg): HTMLElement | null => {
+  const scrollFunc = cls?.getScrollFunc?.(window) as
+    { smooth?: boolean; target?: HTMLElement } | undefined;
+
+  return scrollFunc?.smooth ? scrollFunc.target ?? null : null;
+};
+
 // What a refreshInit listener returns: GSAP calls render(-1) on it once every trigger is measured
 // (ScrollTrigger.js's `refreshInits.forEach(...render(-1))`), which reverts an animation a
 // caller's onRefreshInit returned. restore runs after the caller's render.

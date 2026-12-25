@@ -9,6 +9,7 @@ import {
   removeGsapListener,
   revertAfterMeasure,
   scrollRecord,
+  smoothScroller,
   syncScrollCache,
 } from './gsap';
 import type { ScrollTriggerClass } from './gsap';
@@ -128,6 +129,24 @@ describe('syncScrollCache', () => {
   it('skips a class without a scroll function', () => {
     expect(() => syncScrollCache(makeClass())).not.toThrow();
     expect(() => syncScrollCache(makeClass({ getScrollFunc: () => ({}) }))).not.toThrow();
+  });
+});
+
+describe('smoothScroller', () => {
+  const scrollerOf = (members: object) =>
+    smoothScroller(makeClass({ getScrollFunc: () => Object.assign(vi.fn(), members) }));
+
+  it('returns the scroller only when GSAP read scroll-behavior: smooth on it', () => {
+    const target = document.documentElement;
+
+    expect(scrollerOf({ smooth: true, target })).toBe(target);
+    expect(scrollerOf({ smooth: false, target })).toBeNull();
+  });
+
+  it('returns null without a class, a scroll function or a scroller', () => {
+    expect(smoothScroller(null)).toBeNull();
+    expect(smoothScroller(makeClass())).toBeNull();
+    expect(scrollerOf({ smooth: true })).toBeNull();
   });
 });
 

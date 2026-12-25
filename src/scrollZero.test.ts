@@ -147,6 +147,17 @@ describe('gsapScrollToZero', () => {
     expect(isGsapAtZero()).toBe(false);
   });
 
+  // GSAP goes to 0 from wherever the page is, with a record of 0 too.
+  it.each([800, 0])('takes scroll-behavior: smooth off the scroller with a record of %i', (rec) => {
+    const target = document.createElement('div');
+    const cls = makeClass({ rec });
+
+    Object.assign(cls.scrollFunc, { smooth: true, target });
+    gsapScrollToZero(cls)();
+
+    expect(target.style.scrollBehavior).toBe('auto');
+  });
+
   it('inside another, away from 0, goes there and back, leaving the outer way back', () => {
     const cls = makeClass({ rec: 800 });
     const back = gsapScrollToZero(cls);
