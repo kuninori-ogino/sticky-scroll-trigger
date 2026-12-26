@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ScrollTriggers of your own inside the shared container now keep their `start` and `end` on a page with `scroll-behavior: smooth` (Bootstrap 5's default) when GSAP refreshes partway down it, as on a resize or a reload. Until now, in Chrome, Edge and Firefox, one inside a stuck layer or pin could come out late by how far the page had scrolled past where it stuck (1920px, say), until a refresh at the top of the page.
 - `createStickyPin` pins before a `createOverlapScroll` `trigger` in the same parent now release where their `end` says when that comes after the cover, as GSAP's `pin` does. Until now, they released late by how far the page had scrolled while the cover held them, so one could stay stuck over the footer.
 - Documented that a link after a `createStickyTrigger` layer can be off screen when Tab reaches it, and that `scrollMarginTargets: '[id], a'` keeps nearly every link in view, though Safari can then scroll for one already in view. Behavior is unchanged (see [Same-page links](README.md#same-page-links)).
+- Documented that under a smooth-scrolling library such as Lenis, killing a `createStickyTrigger` layer while the page scrolls, as `once: true` does, can move the content by the layer's dwell, and that leaving `once: true` off avoids this. Behavior is unchanged (see [`refresh()`](README.md#refresh)).
+- Documented that while a script keeps scrolling the page, a same-page link followed from inside a dwell or a cover's pin lands off by about a frame's scroll in Safari and in Firefox before 159. Behavior is unchanged (see [Same-page links](README.md#same-page-links)).
 
 ## [0.20.0] - 2026-12-05
 
