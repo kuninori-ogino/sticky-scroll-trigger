@@ -1496,6 +1496,30 @@ test('a pinned trigger with vertical margins rests at exactly the top its start 
   expect(heldTop).toBeCloseTo(0, 0);
 });
 
+// The id of an element that ends the pin at the viewport's top, a dwell from where the pin engages,
+// or an absolute scroll position.
+type PinEnd = string | { dwell: number } | { at: number };
+
+// Each pin holds through the scroll its end names and moves a pixel later.
+const expectPinsToRelease = async (page: Page, cases: readonly [string, PinEnd][]) => {
+  for (const [pinId, end] of cases) {
+    let release: number;
+
+    if (typeof end === 'string') release = (await findArrivalScroll(page, end))!;
+    else if ('dwell' in end) release = (await findArrivalScroll(page, pinId))! + end.dwell;
+    else release = end.at;
+
+    const [atRelease, after] = await page.evaluate(({ id, y }) => [y, y + 1].map((scroll) => {
+      window.scrollTo(0, scroll);
+
+      return document.getElementById(id)!.getBoundingClientRect().top;
+    }), { id: pinId, y: release });
+
+    expect(atRelease, `#${pinId} at ${release}`).toBeCloseTo(0, 0);
+    expect(after, `#${pinId} a pixel later`).toBeCloseTo(-1, 0);
+  }
+};
+
 // A Scene layer's dwell delays whichever of a pin and its endTrigger sits inside the container, so
 // with one on each side the pin still has to release when the endTrigger really arrives. A dwell
 // end is scroll distance and an absolute one a scroll position, as in GSAP, even when a freeze
@@ -1505,30 +1529,61 @@ test('createStickyPin releases on time with trigger and endTrigger across the co
 }) => {
   await page.goto('/fixtures/pinAcrossContainer.html');
 
-  type End = string | { dwell: number } | { at: number };
-  type FixtureWindow = Window & {
-    __topsAroundRelease: (pinId: string, end: End) => {
-      release: number;
-      atRelease: number;
-      after: number;
-    };
-  };
-
-  const cases: [string, End][] = [
+  await expectPinsToRelease(page, [
     ['outer', 'innerEnd'],
     ['inner', 'outerEnd'],
     ['dwell', { dwell: 1100 }],
     ['absolute', { at: 1500 }],
-  ];
+  ]);
+});
 
-  for (const [pinId, end] of cases) {
-    const tops = await page.evaluate(
-      ([pin, until]) => (window as unknown as FixtureWindow).__topsAroundRelease(pin, until),
-      [pinId, end] as const,
+// While stuck, a cover's wrapper carries the pins inside it down the page, which uses none of their
+// range. An endTrigger inside it comes along.
+test('createStickyPin releases on time with a cover between it and its end', async ({ page }) => {
+  await page.goto('/fixtures/pinAcrossCover.html');
+
+  await expectPinsToRelease(page, [
+    ['past', 'after'],
+    ['dwell', { dwell: 4000 }],
+    ['absolute', { at: 4100 }],
+    ['between', 'heldBySecond'],
+    ['along', 'heldByBoth'],
+    // Its end, 3000, comes while the covers carry it, so it leaves with them, once the container's
+    // bottom edge is at the viewport's.
+    ['during', { at: 3280 }],
+    ['late', { dwell: 300 }],
+  ]);
+});
+
+// A killed cover's wrapper comes off at once, but the refresh that resizes the pin's range waits
+// for the scroll to stop.
+test('createStickyPin holds until its end when the covers around it are killed mid-scroll', async ({ page }) => {
+  type FixtureWindow = Window & {
+    __ready: boolean;
+    __scrollThrough: () => Promise<{
+      furthest: number;
+      atRelease: number;
+      after: number;
+      killed: boolean[];
+      scrolling: boolean;
+    }>;
+  };
+
+  for (const killed of ['covered', 'covered,covered2']) {
+    await page.goto(`/fixtures/pinCoverKill.html?killed=${killed}`);
+    await page.waitForFunction(() => (window as unknown as FixtureWindow).__ready);
+
+    const result = await page.evaluate(
+      () => (window as unknown as FixtureWindow).__scrollThrough(),
     );
 
-    expect(tops.atRelease, `#${pinId} at ${tops.release}`).toBeCloseTo(0, 0);
-    expect(tops.after, `#${pinId} a pixel later`).toBeCloseTo(-1, 0);
+    expect(result, killed).toEqual({
+      furthest: 0,
+      atRelease: 0,
+      after: -1,
+      killed: ['covered', 'covered2'].map((name) => killed.split(',').includes(name)),
+      scrolling: true,
+    });
   }
 });
 

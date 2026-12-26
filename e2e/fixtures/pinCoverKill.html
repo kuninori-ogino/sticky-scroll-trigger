@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>pinCoverKill fixture</title>
+    <style>
+      body {
+        margin: 0;
+      }
+      #pin {
+        height: 50px;
+      }
+      .covered,
+      .cover,
+      .covered2,
+      .cover2 {
+        height: 900px;
+      }
+      .tail {
+        height: 400vh;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="root">
+      <div id="pin"></div>
+      <section class="covered"></section>
+      <section class="cover"></section>
+      <section class="covered2"></section>
+      <section class="cover2"></section>
+    </div>
+    <div class="tail"></div>
+
+    <script type="module">
+      import gsap from 'gsap';
+      import { ScrollTrigger } from 'gsap/ScrollTrigger';
+      import StickyScrollTrigger from '../../src/index.ts';
+
+      gsap.registerPlugin(ScrollTrigger);
+
+      const sticky = new StickyScrollTrigger('.root');
+
+      ScrollTrigger.create(sticky.createStickyPin({ trigger: '#pin', end: 4500 }));
+
+      // The covers the query lists are killed at their end, with the page still scrolling.
+      const killed = new URLSearchParams(window.location.search).get('killed').split(',');
+      const covers = ['covered', 'covered2'].map((name) =>
+        ScrollTrigger.create(
+          sticky.createOverlapScroll({ trigger: `.${name}`, once: killed.includes(name) }),
+        ));
+
+      sticky.refresh();
+      ScrollTrigger.refresh();
+
+      const frame = () => new Promise((resolve) => {
+        requestAnimationFrame(resolve);
+      });
+      const pinTop = () => document.getElementById('pin').getBoundingClientRect().top;
+
+      // Scrolls down without a pause. Returns how far the pin got from the viewport's top on the
+      // way, and where it sits at its end and a pixel later, before the page comes to rest.
+      window.__scrollThrough = async () => {
+        let furthest = 0;
+
+        for (let y = 0; y <= 4500; y += 100) {
+          window.scrollTo(0, y);
+          await frame();
+          await frame();
+          furthest = Math.max(furthest, Math.abs(pinTop()));
+        }
+
+        const atRelease = pinTop();
+
+        window.scrollTo(0, 4501);
+
+        return {
+          furthest,
+          atRelease,
+          after: pinTop(),
+          killed: covers.map((cover) => !ScrollTrigger.getAll().includes(cover)),
+          scrolling: ScrollTrigger.isScrolling(),
+        };
+      };
+      window.__ready = true;
+    </script>
+  </body>
+</html>

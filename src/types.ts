@@ -114,6 +114,8 @@ export interface PinLayer {
   // inner: the pin range).
   outer: HTMLDivElement | null;
   inner: HTMLDivElement | null;
+  // The pin range (px) the last refresh() planned, given the cover wrappers that hold the pin now.
+  range: (() => number) | null;
   // Always a position clause: createStickyPin normalizes a `top` option into one at registration
   // (see its topToStartClause).
   start: PositionInput;

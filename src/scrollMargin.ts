@@ -156,6 +156,30 @@ export interface PlannedCarry {
 // consumed by then and what the wrappers around it carry.
 const carriedAt = (scroll: number, consumed: number, held: number, { start, room }: CoverCarry) =>
   Math.min(Math.max(scroll - consumed - held - start, 0), room);
+const outermostFirst = (covers: readonly CoverCarry[], element: Element): CoverCarry[] => covers
+  .filter(({ wrapper }) => wrapper.contains(element))
+  .sort((a, b) => compareDocumentOrder(a.wrapper, b.wrapper));
+
+// How far the cover wrappers around element have carried it at a given scroll.
+export const carriedBy = (
+  covers: readonly CoverCarry[],
+  element: Element,
+  scroll: number,
+  consumed: number,
+): number => outermostFirst(covers, element)
+  .reduce((held, carry) => held + carriedAt(scroll, consumed, held, carry), 0);
+
+// The scroll, less the Scene dwell, at which element gets to where reachedAt would put it without
+// covers: a wrapper stuck before then carries it all the way first.
+export const reachThroughCarries = (
+  covers: readonly CoverCarry[],
+  element: Element,
+  reachedAt: number,
+): number => outermostFirst(covers, element)
+  .reduceRight(
+    (at, { start, room }) => (at > start + TIE_TOLERANCE_PX ? at + room : at),
+    reachedAt,
+  );
 
 // A target's own inline scroll-margin-top from before the library's last write over it, that write
 // as the browser keeps it, and the instance that made it. Shared by every instance, so a target

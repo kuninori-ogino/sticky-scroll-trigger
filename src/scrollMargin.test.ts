@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildStylesheet, createScrollMarginSync, planCarryRamps } from './scrollMargin';
+import {
+  buildStylesheet,
+  carriedBy,
+  createScrollMarginSync,
+  planCarryRamps,
+  reachThroughCarries,
+} from './scrollMargin';
 import type { CoverCarry, PlannedCarry, SceneDwell } from './scrollMargin';
 
 // sync() takes its freeze windows and the targets' natural tops as plain arguments, so jsdom's
@@ -611,6 +617,45 @@ describe('cover carries', () => {
 
     return [outer, inner];
   };
+
+  // The outer wrapper sticks at 1000 and carries up to 500, the inner one at 400 and up to 300.
+  it('sums what the wrappers around an element carry, the outer one first', () => {
+    const [outer, inner] = nest();
+    const covers = [carry(inner, 400, 300), carry(outer, 1000, 500)];
+    const at = (selector: string, scroll: number, consumed = 0) =>
+      carriedBy(covers, query(selector), scroll, consumed);
+
+    expect(at('#before', 300)).toBe(0);
+    expect(at('#before', 600)).toBe(200);
+    expect(at('#before', 1200)).toBe(500);
+    // The dwell consumed by then moved nothing.
+    expect(at('#before', 1200, 700)).toBe(100);
+    expect(at('#middle', 1200)).toBe(200);
+    expect(at('#after', 1200)).toBe(0);
+  });
+
+  // Stuck from the top of the page, the outer wrapper holds back the inner one's own carry.
+  it('takes the outer carry out of the inner one', () => {
+    const [outer, inner] = nest();
+
+    expect(carriedBy([carry(inner, 400, 300), carry(outer, 0, 500)], query('#before'), 600, 0))
+      .toBe(500);
+  });
+
+  it('reaches an anchor only once the wrappers stuck before it have let go', () => {
+    const [outer, inner] = nest();
+    const covers = [carry(outer, 1000, 500), carry(inner, 400, 300)];
+    const reach = (selector: string, reachedAt: number) =>
+      reachThroughCarries(covers, query(selector), reachedAt);
+
+    // At or before the inner start, nothing has carried it yet.
+    expect(reach('#before', 400)).toBe(400);
+    expect(reach('#before', 600)).toBe(900);
+    // The inner carry takes it past the outer start.
+    expect(reach('#before', 800)).toBe(1600);
+    expect(reach('#middle', 800)).toBe(800);
+    expect(reach('#after', 1200)).toBe(1200);
+  });
 
   it('adds the carry to the targets a wrapper holds, and only to them', () => {
     const root = query('.root');

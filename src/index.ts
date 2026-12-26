@@ -84,7 +84,7 @@ import {
   noteStartEndFunctionCall,
   resolveOutsideEvaluation,
 } from './liveEvaluation';
-import { createScrollMarginSync } from './scrollMargin';
+import { carriedBy, createScrollMarginSync, reachThroughCarries } from './scrollMargin';
 import type { CoverCarry } from './scrollMargin';
 import {
   enterScrollZero,
@@ -157,10 +157,11 @@ const topToStartClause = (top: number | (() => number)): PositionInput => {
   return typeof top === 'function' ? () => toClause(top()) : toClause(top);
 };
 
-// Converts createStickyPin's resolved end into the absolute scroll position where the pin lets go.
-// engageScroll is where position:sticky takes hold, which a dwell counts from, the same as a Scene
-// layer's freezeStart (freezeWindow.ts's EndSpec). toScroll turns an element's natural reach
-// point into the scroll that really gets it there. Each form is read the way GSAP reads it:
+// Converts createStickyPin's resolved end into the absolute scroll position where the pin lets go,
+// as a function of engageScroll that reads no layout. engageScroll is where position:sticky takes
+// hold, which a dwell counts from, the same as a Scene layer's freezeStart (freezeWindow.ts's
+// EndSpec). toScroll turns an element's natural reach point into the scroll that really gets it
+// there. Each form is read the way GSAP reads it:
 // - a dwell ('+=400', '+=100%', the latter against the viewport): that distance past engageScroll,
 //   with endTrigger ignored. Only a value that both starts with '+=' and holds no space is one, so
 //   an ordinary clause carrying an offset ('bottom top+=40') resolves against endTrigger below, as
@@ -175,23 +176,25 @@ const topToStartClause = (top: number | (() => number)): PositionInput => {
 const resolvePinReleaseScroll = (
   endTrigger: Element,
   classifiedEnd: Exclude<ClassifiedPosition, { kind: 'max' }>,
-  engageScroll: number,
   viewportHeight: number,
   toScroll: (element: Element, reachedAt: number) => number,
-): number => {
+): ((engageScroll: number) => number) => {
   switch (classifiedEnd.kind) {
     case 'dwell':
-      return engageScroll + resolveDwell(classifiedEnd.value, viewportHeight);
+      return (engageScroll) => engageScroll + resolveDwell(classifiedEnd.value, viewportHeight);
 
     case 'absolute':
-      return classifiedEnd.value;
+      return () => classifiedEnd.value;
 
-    case 'clause':
-      return toScroll(
+    case 'clause': {
+      const scroll = toScroll(
         endTrigger,
         documentTop(endTrigger)
         - resolveAnchorTop(classifiedEnd.value, measurePageHeight(endTrigger), viewportHeight),
       );
+
+      return () => scroll;
+    }
   }
 };
 
@@ -203,7 +206,7 @@ const removeItem = <T>(list: T[], item: T): void => {
 
 type MeasuredLayers = { structureTop: number; measured: LayerMeasurement[] };
 
-type PlannedPin = { layer: PinLayer; topPx: number; range: number };
+type PlannedPin = { layer: PinLayer; topPx: number; range: () => number };
 
 // The content at the viewport's top edge: where it sits in the unpadded layout, and how much of
 // each Scene layer's dwell the scroll has gone through to get there.
@@ -1199,7 +1202,7 @@ export default class StickyScrollTrigger {
     );
     let stickyTops: Map<HTMLElement, number>;
     let marginTops: Map<HTMLElement, number>;
-    let coverBoxes: Map<HTMLElement, { top: number; room: number }>;
+    let carries: CoverCarry[];
 
     try {
       // Its scroll read and its trip to 0 lay out none of them sticky.
@@ -1208,10 +1211,20 @@ export default class StickyScrollTrigger {
       const measured = active.length ? this.#measureLayers(viewportHeight, active) : null;
 
       marginTops = this.#measureScrollMarginTargets(active);
-      coverBoxes = this.#measureCoverCarries(active, [...marginTops.keys()]);
+
+      const coverBoxes = this.#measureCoverCarries(
+        active,
+        [...marginTops.keys(), ...this.#wrappedPinTriggers()],
+      );
+
       stickyTops = measured
         ? this.#planLayerPositions(viewportHeight, active, measured)
         : new Map<HTMLElement, number>();
+      carries = [...coverBoxes].flatMap(([wrapper, { top, room }]) => {
+        const stickyTop = stickyTops.get(wrapper);
+
+        return stickyTop === undefined ? [] : [{ wrapper, start: top - stickyTop, room }];
+      });
       this.#readsPageHeight = pins.length > 0
         || (measured?.measured.some(({ end }) => end.mode === 'max') ?? false);
     } catch (error) {
@@ -1242,7 +1255,11 @@ export default class StickyScrollTrigger {
         pins.forEach(({ layer }) => {
           if (layer.inner) clearRangeForRead(layer.inner);
         });
-        plannedPins = this.#planPinLayers(viewportHeight, measureDocumentHeightWithoutPinRanges());
+        plannedPins = this.#planPinLayers(
+          viewportHeight,
+          measureDocumentHeightWithoutPinRanges(),
+          carries,
+        );
       }
     } catch (error) {
       stickyTops.forEach((top, wrapper) => commitSticky(wrapper, top));
@@ -1280,17 +1297,11 @@ export default class StickyScrollTrigger {
 
       if (!unstickable.has(layer)) commitSticky(layer.trigger, topPx);
 
-      commitRange(layer.inner, `${range}px`);
+      layer.range = range;
+      commitRange(layer.inner, `${range()}px`);
     });
 
     // Last, because these values derive from the freeze windows settled above.
-    const carries: CoverCarry[] = [];
-
-    coverBoxes.forEach(({ top, room }, wrapper) => {
-      const stickyTop = stickyTops.get(wrapper);
-
-      if (stickyTop !== undefined) carries.push({ wrapper, start: top - stickyTop, room });
-    });
     this.#syncScrollMargins(marginTops, carries);
   }
 
@@ -1335,15 +1346,19 @@ export default class StickyScrollTrigger {
   // Works out pin layers' sticky top and spacer height. Pinning here is plain position:sticky, so
   // unlike Scene/Cover layers this never hands GSAP an absolute scroll position. The spacer height
   // spans from inner's top (trigger's natural top in block flow) to the release scroll
-  // resolvePinReleaseScroll returns, plus the sticky top, trigger's own height and its bottom
+  // resolvePinReleaseScroll gives, plus the sticky top, trigger's own height and its bottom
   // margin (a sticky element unpins once its margin box catches up to the bottom of its
   // containing block). A pin inside the shared container stands still with it through every
   // freeze, so its range, measured in the container's own coordinates, leaves out the dwell gone
-  // by at release.
+  // by at release, and how far a cover's wrapper holding the pin has carried it by then.
   //
   // Every pin is measured before any is written: a pin inside an earlier pin's trigger would
   // otherwise be read with that pin stuck, off by its stuck offset.
-  #planPinLayers(viewportHeight: number, documentHeight: number): PlannedPin[] {
+  #planPinLayers(
+    viewportHeight: number,
+    documentHeight: number,
+    carries: readonly CoverCarry[],
+  ): PlannedPin[] {
     return this.#pinLayers.flatMap((layer) => {
       if (!layer.inner) return [];
 
@@ -1392,16 +1407,12 @@ export default class StickyScrollTrigger {
       const topPx = resolveAnchorTop(classifiedStart.value, triggerHeight, viewportHeight);
       const toScroll = (element: Element, reachedAt: number) =>
         this.#addDwellBeforeReach(element, reachedAt);
-      const releaseScroll = resolvePinReleaseScroll(
+      const releaseFrom = resolvePinReleaseScroll(
         layer.endTrigger,
         classifiedEnd,
-        toScroll(layer.trigger, triggerTop - topPx),
         viewportHeight,
         toScroll,
       );
-      const frozenAtRelease = this.#rootElement.contains(layer.trigger)
-        ? dwellConsumedAt(releaseScroll, this.#engagedWindows())
-        : 0;
       // The range runs from inner's top, which can sit above or below trigger's: a floated or
       // inline-level trigger's top margin doesn't collapse through it, and a line puts its strut
       // above an inline-level one. A trigger with no box (display: none or contents) has no top in
@@ -1409,8 +1420,6 @@ export default class StickyScrollTrigger {
       // refresh() still pins for a '+=' end.
       const innerTop = documentTop(layer.inner);
       const rangeTop = layer.trigger.getClientRects().length > 0 ? innerTop : triggerTop;
-      const height = releaseScroll - frozenAtRelease - rangeTop + topPx + triggerHeight
-        + triggerMarginBottom;
       // Nothing contains inner's overflow, so a range running past the page's end would make the
       // page taller. Such a pin can't release before the scroll runs out anyway, so the range
       // stops at the end, measured from inner. Wrappers carrying the pin down don't matter: all
@@ -1420,8 +1429,34 @@ export default class StickyScrollTrigger {
       // A pin released before it engages still gets a range down to trigger's bottom margin edge,
       // which pins nothing just as 0 does, so a percentage height on trigger doesn't collapse to 0.
       const still = triggerTop - rangeTop + triggerHeight + triggerMarginBottom;
+      // A cover holding endTrigger too carries both alike, so a clause leaves its carry out.
+      const carriesApart = classifiedEnd.kind === 'clause'
+        ? carries.filter(({ wrapper }) => !wrapper.contains(layer.endTrigger))
+        : carries;
 
-      return [{ layer, topPx, range: Math.max(0, Math.min(Math.max(height, still), room)) }];
+      // Called again when a kill takes a cover's wrapper off ahead of the next refresh(), so it
+      // reads no layout. That wrapper is empty by then and counts for nothing.
+      const range = () => {
+        const releaseScroll = releaseFrom(toScroll(
+          layer.trigger,
+          reachThroughCarries(carries, layer.trigger, triggerTop - topPx),
+        ));
+        const frozenAtRelease = this.#rootElement.contains(layer.trigger)
+          ? dwellConsumedAt(releaseScroll, this.#engagedWindows())
+          : 0;
+        const carriedAtRelease = carriedBy(
+          carriesApart,
+          layer.trigger,
+          releaseScroll,
+          frozenAtRelease,
+        );
+        const height = releaseScroll - frozenAtRelease - carriedAtRelease - rangeTop + topPx
+          + triggerHeight + triggerMarginBottom;
+
+        return Math.max(0, Math.min(Math.max(height, still), room));
+      };
+
+      return [{ layer, topPx, range }];
     });
   }
 
@@ -2054,17 +2089,17 @@ export default class StickyScrollTrigger {
   // Each cover wrapper's natural top and how far its containing block lets it carry what it holds
   // (its content box's bottom less the wrapper's margin box), read with no wrapper stuck. A
   // display: contents or inline parent isn't supported (see the README). Only a wrapper holding
-  // one of targets gets a carry, so the others aren't read.
+  // one of held (the scroll-margin targets and the pins) gets a carry, so the others aren't read.
   #measureCoverCarries(
     active: readonly Layer[],
-    targets: readonly HTMLElement[],
+    held: readonly Element[],
   ): Map<HTMLElement, { top: number; room: number }> {
     const boxes = new Map<HTMLElement, { top: number; room: number }>();
 
     active.forEach((layer) => {
       const wrapper = layer.kind === 'cover' ? layer.wrapper : null;
 
-      if (!wrapper || !targets.some((target) => wrapper.contains(target))) return;
+      if (!wrapper || !held.some((element) => wrapper.contains(element))) return;
 
       const parent = wrapper.parentElement;
 
@@ -2373,6 +2408,12 @@ export default class StickyScrollTrigger {
         // task (the default cover is trigger's next sibling). It moves only what the deferred
         // teardown would, so it can come off now.
         unbuildCover(layer);
+        // The pins it carried need that much range back until the refresh(), which waits for a
+        // scroll to stop. A cover left inside this one can carry them further than planned, so
+        // until then they can hold past their end.
+        this.#pinLayers.forEach(({ inner, range }) => {
+          if (inner && range) commitRange(inner, `${range()}px`);
+        });
         onKill?.(self);
       },
       rest,
@@ -2446,6 +2487,7 @@ export default class StickyScrollTrigger {
       savedPosition: captureInlinePosition(trigger),
       outer: null,
       inner: null,
+      range: null,
       start: asStartEndFunction(
         pinTop === undefined ? orDefault(start, 'top top') : topToStartClause(pinTop),
       ),

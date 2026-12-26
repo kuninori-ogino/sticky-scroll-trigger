@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>pinAcrossCover fixture</title>
+    <style>
+      body {
+        margin: 0;
+      }
+      .pin {
+        height: 50px;
+      }
+      .lead {
+        height: 200px;
+      }
+      .covered,
+      .cover,
+      .cover2 {
+        height: 900px;
+      }
+      /* The marks sit at their section's bottom edge. */
+      .covered,
+      .cover {
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+      }
+      /* Low enough for the second cover to be stuck before its mark arrives. */
+      .scene {
+        height: 200px;
+      }
+      .covered2 {
+        height: 300px;
+      }
+      .mark {
+        height: 100px;
+      }
+      .tail {
+        height: 300vh;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Both covers hold every pin. #past, #dwell and #absolute end past what either holds,
+         #between where only the second does, #along where both do, and #during while both carry it.
+         #late engages only once both have let go. -->
+    <div class="root">
+      <div id="past" class="pin"></div>
+      <div id="dwell" class="pin"></div>
+      <div id="absolute" class="pin"></div>
+      <div id="between" class="pin"></div>
+      <div id="along" class="pin"></div>
+      <div id="during" class="pin"></div>
+      <div class="lead"></div>
+      <section class="covered">
+        <div id="late" class="pin"></div>
+        <div id="heldByBoth" class="mark"></div>
+      </section>
+      <section class="cover"><div id="heldBySecond" class="mark"></div></section>
+      <section class="scene"></section>
+      <section class="covered2"></section>
+      <section class="cover2"></section>
+    </div>
+    <div class="lead"></div>
+    <div id="after" class="mark"></div>
+    <div class="tail"></div>
+
+    <script type="module">
+      import StickyScrollTrigger from '../../src/index.ts';
+
+      // With no scroll-margin targets, only the pins make the library read what the covers carry.
+      const sticky = new StickyScrollTrigger('.root', { scrollMarginTargets: null });
+
+      sticky.createStickyPin({ trigger: '#past', endTrigger: '#after', end: 'top top' });
+      sticky.createStickyPin({ trigger: '#dwell', end: '+=4000' });
+      sticky.createStickyPin({ trigger: '#absolute', end: 4100 });
+      sticky.createStickyPin({ trigger: '#between', endTrigger: '#heldBySecond', end: 'top top' });
+      sticky.createStickyPin({ trigger: '#along', endTrigger: '#heldByBoth', end: 'top top' });
+      sticky.createStickyPin({ trigger: '#during', end: 3000 });
+      sticky.createStickyPin({ trigger: '#late', end: '+=300' });
+      sticky.createOverlapScroll({ trigger: '.covered' });
+      sticky.createStickyTrigger({ trigger: '.scene', start: 'top 80%', end: '+=300' });
+      sticky.createOverlapScroll({ trigger: '.covered2' });
+      sticky.refresh();
+    </script>
+  </body>
+</html>
