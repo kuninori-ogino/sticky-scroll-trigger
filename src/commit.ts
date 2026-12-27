@@ -16,9 +16,10 @@ import {
 import type { InlinePosition, PinOffsets } from './dom';
 import { releaseDormant } from './dormancy';
 
-export const commitSticky = (el: HTMLElement, topPx: number): void => {
+// With a null topPx, el never sticks.
+export const commitSticky = (el: HTMLElement, topPx: number | null): void => {
   el.style.position = 'sticky';
-  el.style.top = `${topPx}px`;
+  el.style.top = topPx === null ? 'auto' : `${topPx}px`;
 };
 
 // Rolls a clear back after a pass that throws.

@@ -38,6 +38,14 @@ describe('commitSticky', () => {
 
     expect(el.style.top).toBe('-12.5px');
   });
+
+  it('writes top: auto for null, still sticky', () => {
+    const el = element('top: 39px');
+
+    commitSticky(el, null);
+
+    expect(el.style.cssText).toBe('top: auto; position: sticky;');
+  });
 });
 
 describe('commitHeight', () => {

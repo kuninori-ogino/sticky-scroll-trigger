@@ -561,20 +561,20 @@ const measureStatic = (
       unmodeled.add(record);
     }
 
-    // An author's top: ... !important on an owned element overrides the library's inline top, and
-    // would override a demoted top just the same. The library's top is always px; a static
-    // element's computed top keeps any other unit as written.
-    if (owned.has(el) && (!computed.top.endsWith('px')
-      || Math.abs(parseFloat(computed.top) - parseFloat(el.style.top)) > 0.01)) {
-      unmodeled.add(record);
-    }
-
-    if (!owned.has(el) && computed.top === 'auto') {
-      // Sticky with no inset at all never sticks: no travel leaves it an empty range, so it holds
-      // nothing below it still.
+    if (computed.top === 'auto') {
+      // Sticky with no inset at all never sticks (an author's, or a pin with nothing to hold for):
+      // no travel leaves it an empty range, so it holds nothing below it still.
       record.stickyTop = 0;
       record.travel = 0;
-    } else if (!owned.has(el)) {
+    } else if (owned.has(el)) {
+      // An author's top: ... !important on an owned element overrides the library's inline top, and
+      // would override a demoted top just the same. The library's top is always px here; a static
+      // element's computed top keeps any other unit as written.
+      if (!computed.top.endsWith('px')
+        || Math.abs(parseFloat(computed.top) - parseFloat(el.style.top)) > 0.01) {
+        unmodeled.add(record);
+      }
+    } else {
       const unit = SIMPLE_TOP.exec(computed.top)?.[1];
 
       if (!unit) unmodeled.add(record);

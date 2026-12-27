@@ -1579,7 +1579,7 @@ test('createStickyPin holds until its end when the covers around it are killed m
     }>;
   };
 
-  for (const killed of ['covered', 'covered,covered2']) {
+  for (const killed of ['covered', 'covered,covered2', 'covered&carried']) {
     await page.goto(`/fixtures/pinCoverKill.html?killed=${killed}`);
     await page.waitForFunction(() => (window as unknown as FixtureWindow).__ready);
 
@@ -1591,7 +1591,7 @@ test('createStickyPin holds until its end when the covers around it are killed m
       furthest: 0,
       atRelease: 0,
       after: -1,
-      killed: ['covered', 'covered2'].map((name) => killed.split(',').includes(name)),
+      killed: [true, killed.includes('covered2')],
       scrolling: true,
     });
   }
@@ -1600,7 +1600,7 @@ test('createStickyPin holds until its end when the covers around it are killed m
 // Each pin holds through the scroll its end names and moves a pixel later, whatever its margins,
 // negative and percentage ones too. So do floated and inline-level pins and an inline-level flex
 // item, whose top margin and line strut sit inside the range. One whose end comes before it
-// engages moves on at once.
+// engages moves on at once, even with a top margin larger than itself.
 test('createStickyPin releases at the scroll its end names, whatever trigger\'s margins', async ({
   page,
 }) => {
@@ -1622,6 +1622,7 @@ test('createStickyPin releases at the scroll its end names, whatever trigger\'s 
     'item-inline',
     'strut',
     'strut-self',
+    'before',
     'float-before',
     'self',
   ]) {

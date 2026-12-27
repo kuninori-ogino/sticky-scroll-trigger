@@ -337,22 +337,26 @@ describe('rebuildDormancy', () => {
     expect(byId('el').style.position).toBe('sticky');
   });
 
-  // With no inset at all it never sticks, so it holds nothing still and blocks nothing.
-  it('models an author sticky element with no inset as one that never holds', () => {
+  // With no inset at all it never sticks, so it holds nothing still and blocks nothing. The
+  // library's is a pin with nothing to hold for (see commitSticky).
+  it.each([
+    ['an author sticky element with no inset', 'position: sticky;', false],
+    ['an owned one with top: auto', 'position: sticky; top: auto;', true],
+  ])('models %s as one that never holds', (_, style, isOwned) => {
     document.body.innerHTML = `
-      <div id="author" style="position: sticky">
+      <div id="around" style="${style}">
         <div id="parent"><div id="el" style="position: sticky; top: 0px"></div></div>
       </div>`;
-    place(byId('author'), 0, 9000);
+    place(byId('around'), 0, 9000);
     place(byId('parent'), 2000, 600);
     place(byId('el'), 2000, 100);
-    addClient([byId('el')]);
+    addClient(isOwned ? [byId('around'), byId('el')] : [byId('el')], 'always', [byId('el')]);
     rebuildDormancy(gsap);
 
     expect(byId('el').style.position).toBe('relative');
     scrollTo(1400);
     expect(byId('el').style.position).toBe('sticky');
-    expect(byId('author').style.cssText).toBe('position: sticky;');
+    expect(byId('around').style.cssText).toBe(style);
   });
 
   // Its containing block is further up then, and the parent's box says nothing about its travel.

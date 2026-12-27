@@ -206,7 +206,7 @@ const removeItem = <T>(list: T[], item: T): void => {
 
 type MeasuredLayers = { structureTop: number; measured: LayerMeasurement[] };
 
-type PlannedPin = { layer: PinLayer; topPx: number; range: () => number };
+type PlannedPin = { layer: PinLayer; range: () => { height: number; topPx: number | null } };
 
 // The content at the viewport's top edge: where it sits in the unpadded layout, and how much of
 // each Scene layer's dwell the scroll has gone through to get there.
@@ -1046,6 +1046,8 @@ export default class StickyScrollTrigger {
   #unwrapPinLayer(layer: PinLayer): boolean {
     if (!layer.outer) return false;
 
+    // First, or a cover that page code kills during the unwrap's move would write sticky back.
+    layer.applyRange = null;
     unwrapPin(layer.outer, layer.trigger, layer.savedPosition);
     layer.outer = null;
     layer.inner = null;
@@ -1289,17 +1291,26 @@ export default class StickyScrollTrigger {
 
     stickyTops.forEach((top, wrapper) => commitSticky(wrapper, top));
 
-    plannedPins.forEach(({ layer, topPx, range }) => {
+    plannedPins.forEach(({ layer, range }) => {
+      const { inner } = layer;
+
       // #planPinLayers plans wrapped pins only.
-      if (!layer.inner) return;
+      if (!inner) return;
+
+      const sticks = !unstickable.has(layer);
 
       // The hold's offsets go back to the author's, then sticky's top where it can apply.
       commitPosition(layer.trigger, holds.get(layer) ?? layer.savedPosition);
 
-      if (!unstickable.has(layer)) commitSticky(layer.trigger, topPx);
+      layer.applyRange = () => {
+        const { height, topPx } = range();
 
-      layer.range = range;
-      commitRange(layer.inner, `${range()}px`);
+        if (sticks) commitSticky(layer.trigger, topPx);
+
+        commitRange(inner, `${height}px`);
+      };
+
+      layer.applyRange();
     });
 
     // Last, because these values derive from the freeze windows settled above.
@@ -1470,7 +1481,7 @@ export default class StickyScrollTrigger {
       // there's no end.
       const room = documentHeight > 0 ? documentHeight - innerTop : Infinity;
       // A pin released before it engages still gets a range down to trigger's bottom margin edge,
-      // which pins nothing just as 0 does, so a percentage height on trigger doesn't collapse to 0.
+      // so a percentage height on trigger doesn't collapse to 0.
       const still = triggerTop - rangeTop + triggerHeight + triggerMarginBottom;
       // A cover holding endTrigger too carries both alike, so a clause leaves its carry out.
       const carriesApart = classifiedEnd.kind === 'clause'
@@ -1493,13 +1504,16 @@ export default class StickyScrollTrigger {
           releaseScroll,
           frozenAtRelease,
         );
-        const height = releaseScroll - frozenAtRelease - carriedAtRelease - rangeTop + topPx
+        const toRelease = releaseScroll - frozenAtRelease - carriedAtRelease - rangeTop + topPx
           + triggerHeight + triggerMarginBottom;
+        const height = Math.max(0, Math.min(Math.max(toRelease, still), room));
 
-        return Math.max(0, Math.min(Math.max(height, still), room));
+        // Held for less than a pixel (what rounding leaves of none), a pin never engages: Firefox
+        // and WebKit can move it down by its top margin (see ARCHITECTURE.md).
+        return { height, topPx: height - still < 1 ? null : topPx };
       };
 
-      return [{ layer, topPx, range }];
+      return [{ layer, range }];
     });
   }
 
@@ -2465,9 +2479,7 @@ export default class StickyScrollTrigger {
         // The pins it carried need that much range back until the refresh(), which waits for a
         // scroll to stop. A cover left inside this one can carry them further than planned, so
         // until then they can hold past their end.
-        this.#pinLayers.forEach(({ inner, range }) => {
-          if (inner && range) commitRange(inner, `${range()}px`);
-        });
+        this.#pinLayers.forEach(({ applyRange }) => applyRange?.());
         onKill?.(self);
       },
       rest,
@@ -2541,7 +2553,7 @@ export default class StickyScrollTrigger {
       savedPosition: captureInlinePosition(trigger),
       outer: null,
       inner: null,
-      range: null,
+      applyRange: null,
       start: asStartEndFunction(
         pinTop === undefined ? orDefault(start, 'top top') : topToStartClause(pinTop),
       ),

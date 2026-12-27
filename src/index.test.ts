@@ -3253,6 +3253,7 @@ describe('createStickyPin()', () => {
     controller.refresh();
 
     expect(pinInner(trigger).style.height).toBe('130px');
+    expect(trigger.style.top).toBe('auto');
   });
 
   // How long a pin against itself holds depends on layout, so the duration is e2e's job.
@@ -3268,16 +3269,33 @@ describe('createStickyPin()', () => {
   // Unlike the pin's natural top/height (which depends on layout, unavailable in jsdom),
   // the `top` option is a plain passthrough to commitSticky via resolveMaybeFn,
   // so the exact CSS value it writes can be verified here without layout. A negative one pins
-  // above the viewport's top edge.
+  // above the viewport's top edge. The dwell gives the pin something to hold for.
   it('writes the top option as trigger.style.top once refresh() runs', () => {
     const { query, controller } = setup();
 
     controller.createStickyPin({ trigger: query('.inside'), endTrigger: query('.scene'), top: 39 });
-    controller.createStickyPin({ trigger: query('.outside'), endTrigger: query('.scene'), top: -30 });
+    controller.createStickyPin({ trigger: query('.outside'), end: '+=100', top: -30 });
     controller.refresh();
 
     expect(query('.inside').style.top).toBe('39px');
     expect(query('.outside').style.top).toBe('-30px');
+  });
+
+  it('writes top: auto while the pin has less than a pixel to hold for', () => {
+    const { query, controller } = setup();
+    const trigger = query('.inside');
+    let end = '+=0.9';
+
+    controller.createStickyPin({ trigger, end: () => end });
+    controller.refresh();
+
+    expect(trigger.style.position).toBe('sticky');
+    expect(trigger.style.top).toBe('auto');
+
+    end = '+=1';
+    controller.refresh();
+
+    expect(trigger.style.top).toBe('0px');
   });
 
   // The top goes into a clause as written ('top 5.551115123125783e-17px'), so a computed one that
@@ -3285,7 +3303,7 @@ describe('createStickyPin()', () => {
   it('takes a computed top that prints in exponent form', () => {
     const { query, controller } = setup();
 
-    controller.createStickyPin({ trigger: query('.inside'), endTrigger: query('.scene'), top: 0.1 + 0.2 - 0.3 });
+    controller.createStickyPin({ trigger: query('.inside'), end: '+=100', top: 0.1 + 0.2 - 0.3 });
     controller.refresh();
 
     expect(parseFloat(query('.inside').style.top)).toBeCloseTo(0);
@@ -3376,7 +3394,7 @@ describe('createStickyPin()', () => {
 
         const trigger = query(`.pin-${key}`);
 
-        controller.createStickyPin({ trigger, endTrigger: query('.scene'), start });
+        controller.createStickyPin({ trigger, end: '+=100', start });
         controller.refresh();
 
         tops[key] = trigger.style.top;
@@ -6082,7 +6100,7 @@ describe('nestedStickyOptimization', () => {
       end: '+=100',
       onRefreshInit: () => userResult,
     });
-    const pinVars = controller.createStickyPin({ trigger: query('.pin') });
+    const pinVars = controller.createStickyPin({ trigger: query('.pin'), end: '+=100' });
 
     // What ScrollTrigger.create() does first, and how the instance learns GSAP's class.
     sceneVars.onRefreshInit?.(fakeSelf);
@@ -9130,6 +9148,27 @@ describe('a refresh that arrives during a DOM move', () => {
     controller.destroy();
     expect(Array.from(query('.root').children, ({ className }) => className))
       .toEqual(['a', 'b', 'c']);
+  });
+
+  // The move runs page code: a component's connectedCallback, say.
+  it('leaves nothing on a pin\'s trigger when a cover is killed inside its unwrap', () => {
+    document.body.innerHTML = `
+      <aside class="pin"><x-moved></x-moved></aside>
+      <main class="root"><section class="a"></section><section class="b"></section></main>`;
+
+    const controller = new StickyScrollTrigger(query('.root'));
+    const { onKill } = controller.createOverlapScroll({ trigger: '.a' });
+    const killed = vi.fn(() => onKill?.(makeOwnClassSelf()));
+
+    controller.createStickyPin({ trigger: '.pin', end: '+=100' });
+    controller.refresh();
+    expect(query('.pin').style.position).toBe('sticky');
+
+    onNextConnected(killed);
+    controller.destroy();
+
+    expect(killed).toHaveBeenCalledTimes(1);
+    expect(query('.pin').style.cssText).toBe('');
   });
 
   // Its own run measures after the move.

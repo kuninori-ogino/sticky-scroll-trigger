@@ -39,11 +39,23 @@
       gsap.registerPlugin(ScrollTrigger);
 
       const sticky = new StickyScrollTrigger('.root');
+      const params = new URLSearchParams(window.location.search);
+      // Held by the first cover from its start to its end, the pin has no distance of its own.
+      const carried = params.has('carried');
+      const release = carried ? 720 : 4500;
 
-      ScrollTrigger.create(sticky.createStickyPin({ trigger: '#pin', end: 4500 }));
+      if (carried) {
+        const covered = document.querySelector('.covered');
 
-      // The covers the query lists are killed at their end, with the page still scrolling.
-      const killed = new URLSearchParams(window.location.search).get('killed').split(',');
+        covered.style.height = '720px';
+        covered.append(document.getElementById('pin'));
+      }
+
+      ScrollTrigger.create(sticky.createStickyPin({ trigger: '#pin', end: release }));
+
+      // The covers the query lists are killed mid-scroll: at their end, or partway through the
+      // first one with ?carried.
+      const killed = params.get('killed').split(',');
       const covers = ['covered', 'covered2'].map((name) =>
         ScrollTrigger.create(
           sticky.createOverlapScroll({ trigger: `.${name}`, once: killed.includes(name) }),
@@ -62,8 +74,11 @@
       window.__scrollThrough = async () => {
         let furthest = 0;
 
-        for (let y = 0; y <= 4500; y += 100) {
+        for (let y = 0; y <= release; y += 90) {
           window.scrollTo(0, y);
+
+          if (carried && y === 360) covers[0].kill();
+
           await frame();
           await frame();
           furthest = Math.max(furthest, Math.abs(pinTop()));
@@ -71,7 +86,7 @@
 
         const atRelease = pinTop();
 
-        window.scrollTo(0, 4501);
+        window.scrollTo(0, release + 1);
 
         return {
           furthest,
