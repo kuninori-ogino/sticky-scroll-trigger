@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Documented that a link after a `createStickyTrigger` layer can be off screen when Tab reaches it, and that `scrollMarginTargets: '[id], a'` keeps nearly every link in view, though Safari can then scroll for one already in view. Behavior is unchanged (see [Same-page links](README.md#same-page-links)).
 - Documented that under a smooth-scrolling library such as Lenis, killing a `createStickyTrigger` layer while the page scrolls, as `once: true` does, can move the content by the layer's dwell, and that leaving `once: true` off avoids this. Behavior is unchanged (see [`refresh()`](README.md#refresh)).
 - Documented that while a script keeps scrolling the page, a same-page link followed from inside a dwell or a cover's pin lands off by about a frame's scroll in Safari and in Firefox before 159. Behavior is unchanged (see [Same-page links](README.md#same-page-links)).
+- Layers whose `trigger` is `display: none` (a section hidden at a breakpoint, say) now hold nothing until a refresh finds it shown, as with GSAP's pins. Until now, a hidden `createStickyTrigger` section froze the shared container at the top of the page for its dwell, and a hidden card in a stack of `createOverlapScroll` layers kept the sections before it stuck there.
 
 ## [0.20.0] - 2026-12-05
 

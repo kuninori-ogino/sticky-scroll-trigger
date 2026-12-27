@@ -54,16 +54,19 @@ export const describeElement = (el: Element): string => {
 // instanceof HTMLElement, which fails for one made in an iframe's document.
 const hasOffsets = (el: Element): el is HTMLElement => 'offsetTop' in el;
 
-// Not from getClientRects(): a display: contents element has none and is still shown.
-export const isShown = (el: Element): boolean => {
-  if (!el.isConnected) return false;
+// Whether el or what is around it, up to `within` if given, is display: none. Not from
+// getClientRects(): a display: contents element has none and is still shown.
+export const isHidden = (el: Element, within?: Element): boolean => {
+  const around = within?.parentElement;
 
-  for (let node: Element | null = el; node; node = node.parentElement) {
-    if (getComputedStyle(node).display === 'none') return false;
+  for (let node: Element | null = el; node && node !== around; node = node.parentElement) {
+    if (getComputedStyle(node).display === 'none') return true;
   }
 
-  return true;
+  return false;
 };
+
+export const isShown = (el: Element): boolean => el.isConnected && !isHidden(el);
 
 // The outermost <svg> around an element, null outside any and for that <svg> itself.
 const enclosingSvg = (el: Element): Element | null => {

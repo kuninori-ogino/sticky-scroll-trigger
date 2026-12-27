@@ -14,6 +14,7 @@ import {
   setRangeHeight,
 } from './dom';
 import type { InlinePosition, PinOffsets } from './dom';
+import { releaseDormant } from './dormancy';
 
 export const commitSticky = (el: HTMLElement, topPx: number): void => {
   el.style.position = 'sticky';
@@ -60,8 +61,10 @@ export const commitHeldMargin = (sentinel: HTMLElement, held: boolean): void => 
 
 export const isMarginHeld = (sentinel: HTMLElement): boolean => sentinel.style.display === 'flow-root';
 
-// A Scene level a kill leaves in the DOM: no longer sticky, no dwell, and no carried margin.
+// A Scene level a kill leaves in the DOM, or whose trigger is hidden: no longer sticky, no dwell,
+// and no carried margin. Out of the dormancy table first, which would make it sticky again.
 export const commitInert = (wrapper: HTMLElement, padding: HTMLElement | null): void => {
+  releaseDormant([wrapper]);
   clearStickyForRead(wrapper);
 
   if (padding) {

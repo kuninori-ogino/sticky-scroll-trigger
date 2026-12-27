@@ -41,6 +41,7 @@ const scene = (over: Partial<SceneLayer> = {}): SceneLayer => ({
   freezeEnd: 0,
   engagedStart: 0,
   engagedEnd: 0,
+  hidden: false,
   container: null,
   padding: null,
   ...over,
@@ -57,6 +58,7 @@ const cover = (over: Partial<CoverLayer> = {}): CoverLayer => ({
   freezeEnd: 0,
   engagedStart: 0,
   engagedEnd: 0,
+  hidden: false,
   ...over,
 });
 // ownIndex and endTriggerIndex are the pair the forward-reference check compares, so they're named

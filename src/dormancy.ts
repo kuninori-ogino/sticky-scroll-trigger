@@ -850,7 +850,7 @@ export const dormancyAfterScrollZero = (scroll: number): void => {
 };
 
 // Promotes the given elements for good and drops them from the table, before something else puts
-// back its own values (a removed Scene level made inert).
+// back its own values (a Scene level made inert).
 export const releaseDormant = (elements: readonly HTMLElement[]): void => {
   const released = new Set(elements);
 

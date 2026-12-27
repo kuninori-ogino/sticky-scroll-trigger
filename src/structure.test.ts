@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { buildStructure, isDomOrderStale, unbuildCover, unbuildStructure } from './structure';
+import {
+  buildCover,
+  buildStructure,
+  isDomOrderStale,
+  unbuildCover,
+  unbuildStructure,
+} from './structure';
 import type { CoverLayer, Layer, SceneLayer } from './types';
 
 // Structural operations don't depend on layout (they never look at height or position),
@@ -19,6 +25,7 @@ const sceneLayer = (trigger: HTMLElement): SceneLayer => ({
   freezeEnd: 0,
   engagedStart: 0,
   engagedEnd: 0,
+  hidden: false,
 });
 const coverLayer = (base: HTMLElement, cover: HTMLElement): CoverLayer => ({
   kind: 'cover',
@@ -32,6 +39,7 @@ const coverLayer = (base: HTMLElement, cover: HTMLElement): CoverLayer => ({
   freezeEnd: 0,
   engagedStart: 0,
   engagedEnd: 0,
+  hidden: false,
 });
 
 const setup = (html: string) => {
@@ -40,6 +48,17 @@ const setup = (html: string) => {
   const root = document.getElementById('root')!;
 
   return { root, byId: (id: string) => document.getElementById(id)! };
+};
+
+// Both kinds, as refresh() builds them.
+const buildAll = (root: HTMLElement, layers: Layer[]) => {
+  const outermost = buildStructure(root, layers);
+
+  layers.forEach((layer) => {
+    if (layer.kind === 'cover') buildCover(layer);
+  });
+
+  return outermost;
 };
 
 const ids = (parent: Element) => Array.from(parent.children).map((el) => el.id);
@@ -97,28 +116,32 @@ describe('buildStructure - Scene layers', () => {
   });
 });
 
-describe('buildStructure - cover layers', () => {
+describe('buildCover', () => {
   it('puts only the start through base into wrapper, leaving cover onward outside', () => {
     const { root, byId } = setup(
       '<div id="root"><div id="a"></div><div id="base"></div><div id="cover"></div><div id="tail"></div></div>',
     );
     const layer = coverLayer(byId('base'), byId('cover'));
 
-    buildStructure(root, [layer]);
+    buildCover(layer);
 
     expect(ids(layer.wrapper!)).toEqual(['a', 'base']);
     expect(root.children[0]).toBe(layer.wrapper);
     expect(ids(root).slice(1)).toEqual(['cover', 'tail']);
   });
 
-  it('with multiple cover layers, each later one nests by absorbing the earlier one\'s wrapper whole', () => {
+  // Either one can come back alone, after its trigger was hidden.
+  it.each([
+    ['the earlier first', (layers: CoverLayer[]) => layers],
+    ['the later first', (layers: CoverLayer[]) => [...layers].reverse()],
+  ])('nests a layer\'s wrapper whole inside a later layer\'s, %s', (_, order) => {
     const { root, byId } = setup(
       '<div id="root"><div id="b1"></div><div id="c1"></div><div id="b2"></div><div id="c2"></div></div>',
     );
     const firstCover = coverLayer(byId('b1'), byId('c1'));
     const secondCover = coverLayer(byId('b2'), byId('c2'));
 
-    buildStructure(root, [firstCover, secondCover]);
+    order([firstCover, secondCover]).forEach(buildCover);
 
     // the later layer's (b2's) wrapper ends up holding the earlier wrapper, c1, and b2 all together
     expect(secondCover.wrapper!.children[0]).toBe(firstCover.wrapper);
@@ -127,13 +150,27 @@ describe('buildStructure - cover layers', () => {
     expect(ids(root).slice(1)).toEqual(['c2']);
   });
 
+  it('leaves a layer already wrapped as it is', () => {
+    const { byId } = setup('<div id="root"><div id="base"></div><div id="cover"></div></div>');
+    const layer = coverLayer(byId('base'), byId('cover'));
+
+    buildCover(layer);
+
+    const { wrapper } = layer;
+
+    buildCover(layer);
+
+    expect(layer.wrapper).toBe(wrapper);
+    expect(byId('base').parentElement).toBe(wrapper);
+  });
+
   it('a cover layer wraps inside the shared container, a Scene layer wraps outside it', () => {
     const { root, byId } = setup(
       '<div id="host"><div id="root"><div id="s1"></div><div id="base"></div><div id="cover"></div></div></div>',
     );
     const scene = sceneLayer(byId('s1'));
     const cover = coverLayer(byId('base'), byId('cover'));
-    const outermost = buildStructure(root, [scene, cover]);
+    const outermost = buildAll(root, [scene, cover]);
 
     expect(outermost).toBe(scene.container);
     expect(scene.wrapper!.firstElementChild).toBe(root);
@@ -223,7 +260,7 @@ describe('unbuildStructure', () => {
       const { root, byId } = setup(html);
       const before = document.body.innerHTML;
       const layers = makeLayers(byId);
-      const outermost = buildStructure(root, layers);
+      const outermost = buildAll(root, layers);
 
       expect(document.body.innerHTML).not.toBe(before); // confirms it was actually restructured
       unbuildStructure(root, layers, outermost);
@@ -251,7 +288,7 @@ describe('unbuildStructure', () => {
     const scene = sceneLayer(byId('s1'));
     const cover = coverLayer(byId('base'), byId('cover'));
 
-    unbuildStructure(root, [scene, cover], buildStructure(root, [scene, cover]));
+    unbuildStructure(root, [scene, cover], buildAll(root, [scene, cover]));
 
     expect(scene.wrapper).toBeNull();
     expect(scene.container).toBeNull();
@@ -262,13 +299,13 @@ describe('unbuildStructure', () => {
 
 describe('unbuildCover', () => {
   it('restores the DOM and clears the wrapper, and does nothing a second time', () => {
-    const { root, byId } = setup(
+    const { byId } = setup(
       '<div id="root"><div id="base"></div><div id="cover"></div><div id="tail"></div></div>',
     );
     const before = document.body.innerHTML;
     const cover = coverLayer(byId('base'), byId('cover'));
 
-    buildStructure(root, [cover]);
+    buildCover(cover);
     unbuildCover(cover);
 
     expect(document.body.innerHTML).toBe(before);

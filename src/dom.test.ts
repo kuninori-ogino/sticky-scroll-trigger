@@ -11,6 +11,7 @@ import {
   insertSpacers,
   isMovingDom,
   isLifted,
+  isHidden,
   isShown,
   liftAboveStickyWrapper,
   measureDocumentHeightWithoutPinRanges,
@@ -199,6 +200,21 @@ describe('isShown', () => {
     inner.style.display = '';
     outer.style.display = 'none';
     expect(isShown(inner)).toBe(false);
+  });
+});
+
+describe('isHidden', () => {
+  it('leaves out what is around a given element', () => {
+    document.body.innerHTML = '<div class="tab"><div class="outer"><div class="inner"></div></div></div>';
+
+    const [tab, outer, inner] = ['.tab', '.outer', '.inner']
+      .map((selector) => document.querySelector<HTMLElement>(selector)!);
+
+    tab.style.display = 'none';
+    expect(isHidden(inner)).toBe(true);
+    expect(isHidden(inner, outer)).toBe(false);
+    outer.style.display = 'none';
+    expect(isHidden(inner, outer)).toBe(true);
   });
 });
 

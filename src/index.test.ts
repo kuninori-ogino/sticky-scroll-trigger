@@ -663,6 +663,203 @@ describe('the trailing margin with nothing laid out', () => {
   });
 });
 
+describe('a layer whose trigger is display: none', () => {
+  it('drops a Scene\'s dwell until its trigger shows, and leaves a window any scroll goes through', () => {
+    const { query, controller } = setup();
+    const trigger = query('.scene');
+
+    placeAt(trigger, 300);
+    placeAt(query('.inside'), 900);
+
+    const { start, end } = controller.createStickyTrigger({ trigger, end: '+=500' });
+
+    const read = () => {
+      controller.refresh();
+
+      const wrapper = query('.root').parentElement!;
+
+      return {
+        window: [(start as () => number)(), (end as () => number)()],
+        position: wrapper.style.position,
+        dwell: (wrapper.nextElementSibling as HTMLElement).style.height,
+        after: controller.resolveScrollPosition('.inside', 'top top'),
+      };
+    };
+
+    const hidden = { window: [0, 1], position: '', dwell: '0px', after: 900 };
+
+    // Not the window it had, which the shorter page can end before, nor an empty one, which no
+    // scroll goes through.
+    trigger.style.display = 'none';
+    expect(read()).toEqual(hidden);
+    trigger.style.display = '';
+    expect(read()).toEqual({ window: [300, 800], position: 'sticky', dwell: '500px', after: 1400 });
+    trigger.style.display = 'none';
+    expect(read()).toEqual(hidden);
+  });
+
+  // Made relative for the read, it would hold absolute content the page places against something
+  // outside the shared container.
+  it('leaves a hidden trigger\'s level static in a read', () => {
+    const { query, controller } = setup();
+    const positions: string[] = [];
+
+    controller.createStickyTrigger({ trigger: '.scene', end: '+=500' });
+
+    const read = () => {
+      controller.refresh();
+      positions.length = 0;
+      controller.resolveScrollPosition('.inside', 'top top');
+
+      return positions;
+    };
+
+    Object.defineProperty(query('.inside'), 'offsetTop', {
+      get: () => {
+        positions.push(query('.root').parentElement!.style.position);
+
+        return 900;
+      },
+    });
+    expect(read()).toEqual(['relative']);
+    query('.scene').style.display = 'none';
+    expect(read()).toEqual(['']);
+  });
+
+  // Left on, .second's wrapper would hold .first's at its own bottom edge, and keep the rules the
+  // page gives its children from .first and .between.
+  it('takes a cover\'s wrapper and lift off until its trigger shows', () => {
+    document.body.innerHTML = `
+      <div class="root">
+        <section class="first"></section>
+        <section class="between"></section>
+        <section class="second"></section>
+        <section class="third"></section>
+      </div>`;
+
+    const controller = new StickyScrollTrigger(query('.root'));
+    const second = query('.second');
+
+    controller.createOverlapScroll({ trigger: query('.first') });
+    controller.createOverlapScroll({ trigger: second });
+
+    const read = () => {
+      controller.refresh();
+
+      return ['.first', '.between', '.second', '.third'].map((selector) => {
+        const element = query(selector);
+        let depth = 0;
+
+        for (let node = element.parentElement!; node !== query('.root'); node = node.parentElement!) {
+          depth += 1;
+        }
+
+        return `${depth}${element.style.zIndex && ' lifted'}`;
+      });
+    };
+
+    const shown = ['2', '1 lifted', '1 lifted', '0 lifted'];
+
+    expect(read()).toEqual(shown);
+    second.style.display = 'none';
+    // .first's own lift now reaches .third.
+    expect(read()).toEqual(['1', '0 lifted', '0 lifted', '0 lifted']);
+    query('.first').style.display = 'none';
+    expect(read()).toEqual(['0', '0', '0', '0']);
+    second.style.display = '';
+    query('.first').style.display = '';
+    expect(read()).toEqual(shown);
+  });
+
+  // Each move reloads an iframe in there.
+  it('moves nothing in a refresh that finds a cover\'s trigger hidden', () => {
+    document.body.innerHTML = `
+      <div class="root">
+        <section class="first" style="display: none"></section>
+        <section class="second"></section>
+      </div>`;
+
+    const controller = new StickyScrollTrigger(query('.root'));
+    const moves = new MutationObserver(() => {});
+
+    controller.createOverlapScroll({ trigger: '.first' });
+    moves.observe(query('.root'), { childList: true, subtree: true });
+    controller.refresh();
+    expect(moves.takeRecords()).toEqual([]);
+  });
+
+  it('leaves a cover\'s wrapper off when a rule hides its trigger only while wrapped', () => {
+    document.head.innerHTML = '<style>section:last-child { display: none }</style>';
+    document.body.innerHTML = `
+      <div class="root">
+        <section class="first"></section>
+        <section class="second"></section>
+        <div class="third"></div>
+      </div>`;
+
+    const controller = new StickyScrollTrigger(query('.root'));
+
+    controller.createOverlapScroll({ trigger: '.first' });
+    controller.createOverlapScroll({ trigger: '.second' });
+    controller.refresh();
+    expect(Array.from(query('.root').children, ({ className }) => className))
+      .toEqual(['first', 'second', 'third']);
+  });
+
+  // Read as shown, the cover's wrapper would throw for the detached trigger in every refresh, and
+  // the Scene would freeze the page from the top, where its trigger measures.
+  it('keeps holding nothing once the page removes the hidden trigger', () => {
+    document.body.innerHTML = `
+      <div class="root">
+        <section class="scene"></section>
+        <section class="card"></section>
+        <section class="next"></section>
+      </div>`;
+
+    const controller = new StickyScrollTrigger(query('.root'));
+    const triggers = [query('.scene'), query('.card')];
+
+    controller.createStickyTrigger({ trigger: triggers[0], end: '+=500' });
+    controller.createOverlapScroll({ trigger: triggers[1] });
+    triggers.forEach(({ style }) => {
+      style.display = 'none';
+    });
+    controller.refresh();
+    triggers.forEach((trigger) => trigger.remove());
+    controller.refresh();
+    expect(livePaddings()).toEqual([]);
+    expect(Array.from(query('.root').children, ({ className }) => className)).toEqual(['next']);
+  });
+
+  it('drops the dwell and the wrapper while the shared container is hidden, but not while the page around it is', () => {
+    document.body.innerHTML = `
+      <div class="root">
+        <section class="scene"></section>
+        <section class="card"></section>
+        <section class="next"></section>
+      </div>`;
+
+    const root = query('.root');
+    const controller = new StickyScrollTrigger(root);
+
+    const heldWithout = (hidden: HTMLElement) => {
+      hidden.style.display = 'none';
+      controller.refresh();
+      hidden.style.display = '';
+
+      return {
+        dwell: livePaddings().map((padding) => padding.style.height),
+        wrapped: query('.card').parentElement !== root,
+      };
+    };
+
+    controller.createStickyTrigger({ trigger: '.scene', end: '+=500' });
+    controller.createOverlapScroll({ trigger: '.card' });
+    expect(heldWithout(root)).toEqual({ dwell: [], wrapped: false });
+    expect(heldWithout(document.body)).toEqual({ dwell: ['500px'], wrapped: true });
+  });
+});
+
 describe('Vars passed to GSAP', () => {
   // GSAP swaps a falsy end for "100% 0", so returning 0 as-is would make the trigger born
   // with a bogus window meaning "until trigger's bottom edge reaches the viewport's top edge."
@@ -5282,6 +5479,30 @@ describe('refresh() pass ordering', () => {
     ).toBe(1);
   });
 
+  // The pin is a flex item while the cover's wrapper is off, and its outer then takes its order.
+  it('fits a pin inside a cover\'s wrapper in the refresh that hides or shows the cover\'s trigger', () => {
+    document.body.innerHTML = `
+      <div class="root" style="display: flex">
+        <section class="pin" style="order: -1"></section>
+        <section class="base"></section>
+        <section class="cover"></section>
+      </div>
+    `;
+
+    const controller = new StickyScrollTrigger(query('.root'));
+
+    const orderWith = (display: string) => {
+      query('.base').style.display = display;
+      controller.refresh();
+
+      return pinOuter(query('.pin')).style.order;
+    };
+
+    controller.createStickyPin({ trigger: query('.pin') });
+    controller.createOverlapScroll({ trigger: query('.base') });
+    expect(['', 'none', ''].map(orderWith)).toEqual(['', '-1', '']);
+  });
+
   // Why those reads come first: see #refreshGeometry.
   for (const [label, end, readOf, property] of [
     ['\'max\' end', { end: 'max' }, () => document.documentElement, 'scrollHeight'],
@@ -5901,33 +6122,64 @@ describe('nestedStickyOptimization', () => {
     controller.destroy();
   });
 
-  // The table still holds a killed level's wrapper as demoted, and would write sticky back onto it.
-  it('leaves a Scene level a kill made inert out of the table', () => {
+  // Three Scene levels, all demoted at the top of the page.
+  const setupLevels = (end: () => string) => {
     document.body.innerHTML = `
       <div class="root"><section class="s1"></section><section class="s2"></section><section class="s3"></section></div>
     `;
 
     const controller = new StickyScrollTrigger(query('.root'), { nestedStickyOptimization: 'always' });
-    const vars = ['.s1', '.s2', '.s3'].map((trigger) => controller.createStickyTrigger({ trigger, end: '+=100' }));
+    const vars = ['.s1', '.s2', '.s3'].map((selector) => {
+      const trigger = query(selector);
+
+      placeAt(trigger, 3000);
+
+      return controller.createStickyTrigger({ trigger, end });
+    });
 
     vars[0].onRefreshInit?.(fakeSelf);
-    scroll = 5000;
-    window.dispatchEvent(new Event('scroll'));
-    vars[1].onKill?.(fakeSelf);
-    controller.refresh();
 
-    const inert = Array.from(document.querySelectorAll<HTMLElement>('div[aria-hidden="true"]'))
-      .filter((padding) => padding.style.height === '0px')
-      .map((padding) => padding.previousElementSibling as HTMLElement);
+    return { controller, vars };
+  };
 
-    expect(inert).toHaveLength(1);
+  // The second level's wrapper has no style of its own left, whatever the scroll.
+  const expectSecondInert = () => {
+    const [, padding] = document.querySelectorAll('div[aria-hidden="true"]');
+    const wrapper = padding.previousElementSibling as HTMLElement;
 
     for (const at of [5000, 0]) {
       scroll = at;
       window.dispatchEvent(new Event('scroll'));
-      expect(inert[0].style.cssText).toBe('transition: none !important;');
+      expect(wrapper.style.cssText).toBe('transition: none !important;');
     }
+  };
 
+  const hideSecond = () => {
+    query('.s2').style.display = 'none';
+  };
+
+  // The table still holds the level's wrapper as demoted, and would write sticky back onto it.
+  it.each([
+    ['a kill made inert', ({ onKill }: ScrollTrigger.Vars) => onKill?.(fakeSelf)],
+    ['whose trigger is hidden', hideSecond],
+  ])('leaves a Scene level %s out of the table', (_, takeOut) => {
+    const { controller, vars } = setupLevels(() => '+=100');
+
+    takeOut(vars[1]);
+    controller.refresh();
+    expectSecondInert();
+    controller.destroy();
+  });
+
+  // The levels still shown go back to the positions they had. This one's is out of the table.
+  it('puts nothing back on the wrapper of a hidden trigger when refresh() throws', () => {
+    let end = '+=100';
+    const { controller } = setupLevels(() => end);
+
+    hideSecond();
+    end = 'max';
+    expect(() => controller.refresh()).toThrow(/'max' keyword/);
+    expectSecondInert();
     controller.destroy();
   });
 
@@ -8133,6 +8385,71 @@ describe('a kill followed by a GSAP refresh in the same task', () => {
       expect(scrollTo).not.toHaveBeenCalled();
     });
 
+    // No scroll goes through a hidden trigger's freeze, so none of it is progress to keep.
+    it('leaves the scroll alone when a hidden trigger is shown and registered again in the kill\'s task', async () => {
+      const { Cls } = makeClass({ rec: 0 });
+      const { controller, vars, self } = setupScenes(Cls);
+      const hidden = query('.s2');
+
+      hidden.style.display = 'none';
+      controller.refresh();
+
+      const scrollTo = followScrollTo(250);
+
+      vars[1].onKill?.(self);
+      hidden.style.display = '';
+      controller.createStickyTrigger({ trigger: hidden, end: '+=100' });
+      await flushMicrotasks();
+
+      expect(livePaddings()).toHaveLength(3);
+      expect(scrollTo).not.toHaveBeenCalled();
+    });
+
+    // s2's dwell goes or comes back above the content, which moves by it as without the kill. Kept
+    // in place one way alone, it would drift as a page goes back and forth over a breakpoint.
+    it.each([['shows again', 'none', ''], ['hides', '', 'none']])('takes only the killed dwell out of the scroll as another trigger %s', async (_, before, after) => {
+      const { Cls } = makeClass({ rec: 0 });
+      const { controller, vars, self } = setupScenes(Cls);
+      const { style } = query('.s2');
+
+      style.display = before;
+      controller.refresh();
+
+      const scrollTo = followScrollTo(350);
+
+      vars[0].onKill?.(self);
+      style.display = after;
+      await flushMicrotasks();
+
+      expect(scrollTo.mock.calls).toEqual([[{ top: 250, behavior: 'instant' }]]);
+    });
+
+    // The refresh() that finds s2 shown throws before it measures a window for it.
+    it('counts no dwell for a trigger shown again until its window is measured', async () => {
+      const { Cls } = makeClass({ rec: 0 });
+      let fail = false;
+      const { controller, vars, self } = setupScenes(Cls, () => {
+        if (fail) throw new Error('boom');
+
+        return '+=100';
+      });
+      const { style } = query('.s2');
+
+      style.display = 'none';
+      controller.refresh();
+      style.display = '';
+      fail = true;
+      expect(() => controller.refresh()).toThrow('boom');
+      fail = false;
+
+      const scrollTo = followScrollTo(350);
+
+      vars[0].onKill?.(self);
+      await flushMicrotasks();
+
+      expect(scrollTo.mock.calls).toEqual([[{ top: 250, behavior: 'instant' }]]);
+    });
+
     // Every element sits at base (jsdom has no layout), so the windows run 1000-1100, 1100-1200,
     // 1200-1300. Another instance's rebuild then takes 100px of dwell off above the container and
     // its catch-up scrolls with it, from 1250 to 1150. The new dwells are 30 each, so s3 keeps 30
@@ -8145,31 +8462,46 @@ describe('a kill followed by a GSAP refresh in the same task', () => {
         vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(() => base);
       });
 
-      const rebuildAnother = () => {
+      // An instance above the container with one Scene, and what changes the dwell it takes there.
+      const addAnother = () => {
         const other = document.createElement('div');
 
         other.innerHTML = '<section class="o1"></section><section class="o2"></section>';
-        document.body.append(other);
+        document.body.prepend(other);
 
         const instance = new StickyScrollTrigger(other);
 
         instance.createStickyTrigger({ trigger: query('.o1'), end: '+=100' });
         instance.refresh();
 
-        return () => {
-          instance.createStickyTrigger({ trigger: query('.o2'), end: '+=100' });
-          instance.refresh();
+        return {
+          rebuild: () => {
+            instance.createStickyTrigger({ trigger: query('.o2'), end: '+=100' });
+            instance.refresh();
+          },
+          show: (display: string) => {
+            query('.o1').style.display = display;
+            instance.refresh();
+          },
         };
       };
 
-      it('reads the scroll against the layout its windows were measured in', async () => {
+      it.each([
+        ['a rebuild', '', ({ rebuild }: ReturnType<typeof addAnother>) => rebuild()],
+        ['a trigger that hides', '', ({ show }: ReturnType<typeof addAnother>) => show('none')],
+        ['a trigger that shows again', 'none', ({ show }: ReturnType<typeof addAnother>) => show('')],
+      ])('reads the scroll against the layout its windows were measured in after %s elsewhere', async (_, before, move) => {
         const { Cls } = makeClass({ rec: 0 });
-        const { vars, self } = setupScenes(Cls);
-        const rebuild = rebuildAnother();
+        const { controller, vars, self } = setupScenes(Cls);
+        const another = addAnother();
+
+        another.show(before);
+        controller.refresh();
+
         const scrollTo = followScrollTo(1150);
 
         base = 900;
-        rebuild();
+        move(another);
         vars[0].onKill?.(self);
         dwell = 30;
         await flushMicrotasks();
@@ -8197,7 +8529,7 @@ describe('a kill followed by a GSAP refresh in the same task', () => {
       it('reads the scroll as it is for a structure not measured yet', async () => {
         const { Cls } = makeClass({ rec: 0 });
         const { controller, vars, self } = setupScenes(Cls);
-        const rebuild = rebuildAnother();
+        const { rebuild } = addAnother();
         const s4 = document.createElement('section');
         const pin = document.createElement('div');
 
@@ -8775,6 +9107,29 @@ describe('a refresh that arrives during a DOM move', () => {
 
     expect(() => controller.refresh()).not.toThrow();
     expect(structureDivs(query('.root'))).toHaveLength(2);
+  });
+
+  it('wraps nothing for a cover killed inside an earlier cover\'s move', () => {
+    document.body.innerHTML = `
+      <main class="root">
+        <section class="a"><x-moved></x-moved></section>
+        <section class="b"></section>
+        <section class="c"></section>
+      </main>`;
+
+    const controller = new StickyScrollTrigger(query('.root'));
+
+    controller.createOverlapScroll({ trigger: '.a' });
+
+    const { onKill } = controller.createOverlapScroll({ trigger: '.b' });
+
+    onNextConnected(() => onKill?.(makeOwnClassSelf()));
+    controller.refresh();
+    // Drops the killed layer, and with it the only record of a wrapper it got.
+    controller.refresh();
+    controller.destroy();
+    expect(Array.from(query('.root').children, ({ className }) => className))
+      .toEqual(['a', 'b', 'c']);
   });
 
   // Its own run measures after the move.

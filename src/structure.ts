@@ -25,10 +25,10 @@ export const isDomOrderStale = (layers: readonly Layer[]): boolean => {
 };
 
 /**
- * Sorts layers into DOM order (earlier = deeper) and builds the nesting. Depth doesn't decide
- * when a Scene layer freezes; freezeWindow.ts's planLayers sets each sticky top for that.
- * Cover layers wrap "the start up to trigger" inside the shared container;
- * Scene layers wrap the entire shared container from the outside.
+ * Sorts layers into DOM order (earlier = deeper) and builds the Scene layers' nesting around the
+ * shared container. Depth doesn't decide when a Scene layer freezes; freezeWindow.ts's planLayers
+ * sets each sticky top for that. Cover layers wrap inside the container, each on its own (see
+ * buildCover).
  * @returns The outermost container of the Scene layer nesting (null if there are no Scene layers)
  */
 export const buildStructure = (
@@ -36,12 +36,6 @@ export const buildStructure = (
   layers: Layer[],
 ): HTMLDivElement | null => {
   layers.sort((a, b) => compareDocumentOrder(a.trigger, b.trigger));
-
-  for (const layer of layers) {
-    if (layer.kind !== 'cover') continue;
-
-    layer.wrapper = wrapCover(layer.trigger);
-  }
 
   let inner: HTMLElement = rootElement;
   let outermost: HTMLDivElement | null = null;
@@ -60,6 +54,12 @@ export const buildStructure = (
   }
 
   return outermost;
+};
+
+// Wraps "the start up to trigger", unless it's wrapped already. A later cover's wrapper takes an
+// earlier one's in, whichever goes on first.
+export const buildCover = (layer: CoverLayer): void => {
+  layer.wrapper ??= wrapCover(layer.trigger);
 };
 
 // Puts back what a cover layer's wrapper holds. A kill runs this ahead of the deferred rebuild,

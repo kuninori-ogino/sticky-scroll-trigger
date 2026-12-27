@@ -12,6 +12,7 @@ import {
   fitPinBoxes,
   insertSpacers,
   isMovingDom,
+  isHidden,
   isShown,
   liftAboveStickyWrapper,
   logicalNextSibling,
@@ -39,7 +40,6 @@ import {
   rebuildDormancy,
   registerDormancyClient,
   takeGsapRefreshRestore,
-  releaseDormant,
   unregisterDormancyClient,
 } from './dormancy';
 import type { DormancyClient } from './dormancy';
@@ -98,7 +98,7 @@ import {
   scrollBackTo,
   scrollZeroReturnTop,
 } from './scrollZero';
-import { buildStructure, isDomOrderStale, unbuildCover, unbuildStructure } from './structure';
+import { buildCover, buildStructure, isDomOrderStale, unbuildCover, unbuildStructure } from './structure';
 import {
   dwellBeforeReach,
   dwellConsumedAt,
@@ -212,9 +212,8 @@ type PlannedPin = { layer: PinLayer; topPx: number; range: () => number };
 // each Scene layer's dwell the scroll has gone through to get there.
 type ContentPosition = {
   natural: number;
-  // By trigger, unique among the layers registered at a time. Infinity for a freeze the scroll
-  // is past.
-  consumed: Map<Element, number>;
+  // By trigger, unique among the layers registered at a time.
+  consumed: Map<Element, { px: number; past: boolean }>;
 };
 
 // The number a re-evaluated end gives: measure.ts's liveEnd is only there for these two modes.
@@ -248,8 +247,8 @@ const pendingKeeps = new Set<PendingKeep>();
 // comes after those of the layers registered before the kill, so every layer's handler runs them
 // all first.
 const pendingCatchUps = new Map<StickyScrollTrigger, () => boolean>();
-// Counts structures taken down, or levels made inert, by any instance: only such a change moves a
-// container under windows measured before it (a stuck ancestor's offset doesn't).
+// Counts structures taken down, and levels that stop or start holding, by any instance: only such a
+// change moves a container under windows measured before it (a stuck ancestor's offset doesn't).
 let structureChanges = 0;
 // The instances that have refreshed in the GSAP refresh under way, each with what it read outside
 // its own structure (see #outsideReads). Two GSAP refreshes in one task share it.
@@ -591,8 +590,11 @@ export default class StickyScrollTrigger {
     return [...this.#builtWrappers(), ...this.#wrappedPinTriggers()];
   }
 
+  // Without a hidden trigger's level: nothing there is sticky to reset, and a read that made it
+  // relative would measure absolute content against it.
   #builtWrappers(): HTMLElement[] {
-    return this.#builtLayers.flatMap((layer) => (layer.wrapper ? [layer.wrapper] : []));
+    return this.#builtLayers.flatMap(({ wrapper, hidden }) => (
+      wrapper && !hidden ? [wrapper] : []));
   }
 
   #wrappedPinTriggers(): HTMLElement[] {
@@ -624,8 +626,6 @@ export default class StickyScrollTrigger {
     const kept = new Set(this.#layers);
     const removed = this.#builtLayers.flatMap((layer) => (
       !kept.has(layer) && layer.kind === 'scene' ? [layer] : []));
-
-    releaseDormant(removed.flatMap(({ wrapper }) => (wrapper ? [wrapper] : [])));
 
     for (const layer of removed) {
       if (!layer.wrapper) continue;
@@ -1183,7 +1183,8 @@ export default class StickyScrollTrigger {
     pinOffsets: ReadonlyMap<PinLayer, PinOffsets | null>,
     resetAround: () => void,
   ) {
-    const active = this.#layers.filter((layer) => layer.wrapper !== null);
+    // Not one that page code registered since the build: nothing is built for it yet.
+    const active = this.#layers.filter(({ wrapper, hidden }) => wrapper && !hidden);
     const wrappers = active.flatMap(({ wrapper }) => (wrapper ? [wrapper] : []));
     const savedWrappers = wrappers.map(captureInlinePosition);
     const pins = this.#pinLayers.map((layer) => ({
@@ -1208,7 +1209,7 @@ export default class StickyScrollTrigger {
       // Its scroll read and its trip to 0 lay out none of them sticky.
       resetAround();
 
-      const measured = active.length ? this.#measureLayers(viewportHeight, active) : null;
+      const measured = this.#layers.length ? this.#measureLayers(viewportHeight, active) : null;
 
       marginTops = this.#measureScrollMarginTargets(active);
 
@@ -1303,6 +1304,48 @@ export default class StickyScrollTrigger {
 
     // Last, because these values derive from the freeze windows settled above.
     this.#syncScrollMargins(marginTops, carries);
+  }
+
+  // A layer whose trigger is display: none (a section hidden at this width, say) holds nothing, as
+  // with GSAP's pin. A Scene's level stays in place, inert (see #makeRemovedInert). A cover's
+  // wrapper comes off, and the siblings still shown in it go back to the place the page's own rules
+  // give them. What is around the shared container doesn't count: in a hidden tab, each layer keeps
+  // its dwell.
+  #commitPresence(): void {
+    // One the page removes while hidden stays hidden: there is nothing to wrap or measure.
+    const isGone = ({ trigger, hidden }: Layer) => (hidden && !trigger.isConnected)
+      || isHidden(trigger, this.#rootElement);
+
+    this.#builtLayers.forEach((layer) => {
+      // Killed by page code that an earlier cover's move ran (a custom element's callback, say).
+      if (!this.#layers.includes(layer)) return;
+
+      if (layer.kind === 'cover' && !layer.wrapper && !isGone(layer)) buildCover(layer);
+
+      // After wrapping too: a rule can hide trigger in there alone (section:last-child, say).
+      const hidden = isGone(layer);
+
+      if (hidden !== layer.hidden) structureChanges += 1;
+
+      layer.hidden = hidden;
+
+      if (!hidden) return;
+
+      if (layer.kind === 'cover') {
+        unbuildCover(layer);
+      } else if (layer.wrapper) {
+        commitInert(layer.wrapper, layer.padding);
+      }
+
+      // Any scroll goes through this window, so the layer's animation and callbacks still run (see
+      // ARCHITECTURE.md's "While `trigger` is hidden").
+      layer.freezeStart = 0;
+      layer.freezeEnd = 1;
+      // Past any scroll, so a kill's catch-up doesn't count the freeze as gone through. (Infinity
+      // would make its length NaN.)
+      layer.engagedStart = Number.MAX_VALUE;
+      layer.engagedEnd = Number.MAX_VALUE;
+    });
   }
 
   // trigger's relative offset, inline or from a page rule, goes onto outer, as GSAP's _swapPinIn
@@ -1894,14 +1937,15 @@ export default class StickyScrollTrigger {
       : 0;
     const scroll = (scrollRecord(this.#scrollTriggerClass)?.read() ?? scrollZeroReturnTop()
       ?? window.scrollY) - moved;
-    const consumed = new Map<Element, number>();
+    const consumed: ContentPosition['consumed'] = new Map();
 
     layers.forEach((layer) => {
       if (layer.kind !== 'scene') return;
 
-      consumed.set(layer.trigger, scroll > layer.engagedEnd
-        ? Infinity
-        : dwellConsumedAt(scroll, this.#engagedWindows([layer])));
+      consumed.set(layer.trigger, {
+        px: dwellConsumedAt(scroll, this.#engagedWindows([layer])),
+        past: scroll > layer.engagedEnd,
+      });
     });
 
     return {
@@ -1955,7 +1999,9 @@ export default class StickyScrollTrigger {
   // counts its new length in full. Where two freezes tie at one natural start (an inner trigger
   // at its outer's top), the earlier one counts in full. A layer registered again on its trigger
   // since counts as the killed one did, as a GSAP pin reverted and created again keeps its
-  // progress; any other new layer counts as dwellBeforeReach would.
+  // progress; any other new layer counts as dwellBeforeReach would. A dwell that goes or comes back
+  // with a hidden trigger leaves the scroll as it is, as in GSAP, or a page that goes back and
+  // forth over a breakpoint would drift.
   #keptScrollTop({ natural, consumed }: ContentPosition): number {
     let earlierDwell = 0;
     let target = natural;
@@ -1967,8 +2013,10 @@ export default class StickyScrollTrigger {
         const dwell = layer.engagedEnd - layer.engagedStart;
         const before = consumed.get(layer.trigger);
 
-        if (before !== undefined) {
-          target += Math.min(before, dwell);
+        if (before) {
+          const through = before.past ? dwell : Math.min(before.px, dwell);
+
+          target += layer.hidden ? before.px : through;
         } else if (layer.engagedStart < natural + earlierDwell - TIE_TOLERANCE_PX) {
           target += dwell;
         }
@@ -1996,8 +2044,9 @@ export default class StickyScrollTrigger {
     let pinOffsets: Map<PinLayer, PinOffsets | null>;
 
     try {
-      // Both must happen before #refreshGeometry measures Scene/Cover positions (see each
-      // one's own comment for why).
+      // All must happen before #refreshGeometry measures Scene/Cover positions (see each
+      // one's own comment for why). The covers go first: the pins are fitted to what holds them.
+      this.#commitPresence();
       this.#wrapUnwrappedPins();
       pinOffsets = this.#reservePinSpace();
     } finally {
@@ -2041,6 +2090,9 @@ export default class StickyScrollTrigger {
   // so starting from cover would reach cover alone.
   #liftCovers(): void {
     this.#coverLayers().forEach((layer) => {
+      // Nothing to rise over while trigger is hidden.
+      if (!layer.wrapper) return;
+
       this.#coverRestoreByLayer.set(layer, liftAboveStickyWrapper(physicalHolder(layer.cover)));
     });
   }
@@ -2331,6 +2383,7 @@ export default class StickyScrollTrigger {
         freezeEnd: 0,
         engagedStart: 0,
         engagedEnd: 0,
+        hidden: false,
       },
       onKill,
       rest,
@@ -2395,6 +2448,7 @@ export default class StickyScrollTrigger {
       freezeEnd: 0,
       engagedStart: 0,
       engagedEnd: 0,
+      hidden: false,
     };
     // liftAboveStickyWrapper runs only after #registerLayer succeeds: a layer rejected as a
     // duplicate never reaches `#layers`, so neither onKill nor destroy() could find it to restore.

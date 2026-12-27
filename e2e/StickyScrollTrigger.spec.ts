@@ -613,23 +613,33 @@ test('a killed scene\'s level carries no margin once the container\'s margin cha
   expect(tailTop).toBe(footerBottom + 40 + windows[1][1] - windows[1][0]);
 });
 
-// Once the last scene is killed, margins of both signs collapse out as unwrapped, even where a pin
-// keeps the structure.
-test('killing the last scene lets margins of both signs collapse out again', async ({ page }) => {
-  await readSceneMargins(page, 'collapseAfterMixedKillPinned');
+// With the last scene killed or its trigger hidden, margins of both signs collapse out as
+// unwrapped, even where a pin keeps the structure.
+for (const how of ['killing', 'hiding']) {
+  test(`${how} the last scene lets margins of both signs collapse out again`, async ({ page }) => {
+    await readSceneMargins(page, 'collapseAfterMixedKillPinned');
 
-  const gap = await page.evaluate(() => {
-    const win = window as unknown as { __killThenRefresh: (index: number) => void };
-    const top = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+    const gap = await page.evaluate((hide) => {
+      const win = window as unknown as {
+        __killThenRefresh: (index: number) => void;
+        __refresh: () => void;
+      };
+      const top = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
 
-    win.__killThenRefresh(0);
+      if (hide) {
+        document.getElementById('first')!.style.display = 'none';
+        win.__refresh();
+      } else {
+        win.__killThenRefresh(0);
+      }
 
-    return top('.tail').top - top('#footer').bottom;
+      return top('.tail').top - top('#footer').bottom;
+    }, how === 'hiding');
+
+    // 40 and -10 collapse with the 30 after them to 30.
+    expect(gap).toBe(30);
   });
-
-  // 40 and -10 collapse with the 30 after them to 30.
-  expect(gap).toBe(30);
-});
+}
 
 // With no margin to carry at refresh(), the sentinel holds the margin in, so one that shows up
 // after it (a class added without a refresh()) can't lengthen a freeze.
@@ -4256,6 +4266,104 @@ for (const coverEnd of ['max', 'outside']) {
     expect(elapsed).toBeLessThan(2000);
   });
 }
+
+// Where each section shown is, every 100px down the page.
+const sectionTops = (page: Page) => page.evaluate(() => {
+  const sections = Array.from(document.querySelectorAll('section'))
+    .filter((section) => section.offsetHeight > 0);
+  const max = document.documentElement.scrollHeight - window.innerHeight;
+  const tops: string[] = [];
+
+  for (let scroll = 0; scroll <= max; scroll += 100) {
+    window.scrollTo(0, scroll);
+    tops.push(`${scroll}: ${sections.map((section) =>
+      `${section.id} ${Math.round(section.getBoundingClientRect().top)}`).join(', ')}`);
+  }
+
+  return tops;
+});
+
+interface HiddenLayersWindow {
+  __progress: (id: string) => number;
+  __refresh: () => void;
+  __refreshedAt: () => number | null;
+}
+
+// A hidden trigger measures at 0, so its layer froze the page from the top: a Scene for its dwell,
+// and a cover's wrapper the sections before it for good.
+for (const [layers, query] of [['next to others', ''], ['alone', 'only&']]) {
+  test(`layers hold nothing while a breakpoint hides their sections (${layers})`, async ({ page }) => {
+    const load = async (width: number, extra = '') => {
+      await page.setViewportSize({ width, height: 720 });
+      await page.goto(`/fixtures/hiddenLayers.html?${query}${extra}`);
+
+      return sectionTops(page);
+    };
+
+    const narrow = await load(600, 'without');
+    const wide = await load(1000);
+
+    expect(await load(600)).toEqual(narrow);
+
+    // While held, #card1 is carried down the page, which a link to it leaves out.
+    const fromTop = await jumpTo(page, 'card1', 0, 'scrollIntoView');
+
+    expect(await jumpTo(page, 'card1', fromTop.scroll + 900, 'scrollIntoView')).toEqual(fromTop);
+
+    for (const [width, tops] of [[1000, wide], [600, narrow]] as const) {
+      await page.setViewportSize({ width, height: 720 });
+      await expect.poll(() => page.evaluate(() =>
+        (window as unknown as HiddenLayersWindow).__refreshedAt())).toBe(width);
+      expect(await sectionTops(page), `at ${width}px`).toEqual(tops);
+    }
+  });
+}
+
+// An animation on something still shown (a title fading in, say) would otherwise never play, or
+// never finish where the window it had lies past the end of the shorter page.
+for (const from of [600, 1000]) {
+  test(`a layer whose section a breakpoint hides still runs its animation (loaded at ${from}px)`, async ({ page }) => {
+    const progress = () => page.evaluate(() =>
+      (window as unknown as HiddenLayersWindow).__progress('wideScene'));
+
+    await page.setViewportSize({ width: from, height: 720 });
+    await page.goto('/fixtures/hiddenLayers.html');
+    await page.setViewportSize({ width: 600, height: 720 });
+    await expect.poll(() => page.evaluate(() =>
+      (window as unknown as HiddenLayersWindow).__refreshedAt())).toBe(600);
+    expect(await progress()).toBe(0);
+    await page.evaluate(() => window.scrollTo(0, 100));
+    await expect.poll(progress).toBe(1);
+  });
+}
+
+// Hidden, #scene must not count as before its window: its scrub would show it, the next refresh
+// would find it shown, past its window, and hide it.
+test('a section its own scrub hides stays hidden over refreshes', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 720 });
+  await page.goto('/fixtures/hiddenLayers.html?hidesItself');
+
+  const states = await page.evaluate(async () => {
+    const win = window as unknown as HiddenLayersWindow;
+    const frame = () => new Promise(requestAnimationFrame);
+    const seen: string[] = [];
+
+    window.scrollTo(0, 3500);
+    await frame();
+    await frame();
+
+    for (let i = 0; i < 4; i += 1) {
+      win.__refresh();
+      await frame();
+      await frame();
+      seen.push(`${document.getElementById('scene')!.style.display} ${win.__progress('scene')} ${window.scrollY}`);
+    }
+
+    return seen;
+  });
+
+  expect(states).toEqual(Array.from({ length: 4 }, () => 'none 1 3500'));
+});
 
 // matchMediaCover.html's record: base's next sibling as each setup saw it, and what threw.
 interface MatchMediaWindow {

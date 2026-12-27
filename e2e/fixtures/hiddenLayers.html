@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>hiddenLayers fixture</title>
+    <style>
+      body {
+        margin: 0;
+      }
+      .section {
+        height: 500px;
+      }
+      .card {
+        height: 900px;
+      }
+      /* Reaches the sections through their parent, so a cover's wrapper takes it in their place. */
+      .root > :not(:last-child) {
+        margin-bottom: 20px;
+      }
+      /* Collapses out through the container's bottom, past the dwell. */
+      #after {
+        margin-bottom: 40px;
+      }
+      #tail {
+        height: 300vh;
+      }
+      @media (max-width: 799px) {
+        .wideOnly {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="root">
+      <section id="lead" class="section"></section>
+      <section id="wideScene" class="section wideOnly"></section>
+      <section id="scene" class="section"></section>
+      <section id="card1" class="card"></section>
+      <section id="card2" class="card wideOnly"></section>
+      <section id="card3" class="card"></section>
+      <section id="after" class="section"></section>
+    </div>
+    <section id="tail"></section>
+
+    <script type="module">
+      import gsap from 'gsap';
+      import { ScrollTrigger } from 'gsap/ScrollTrigger';
+      import StickyScrollTrigger from '../../src/index.ts';
+
+      gsap.registerPlugin(ScrollTrigger);
+
+      // ?without: the page with neither the sections a narrow viewport hides nor their layers.
+      // ?only: no layer but theirs.
+      // ?hidesItself: #scene's own scrub ends with display: none.
+      const params = new URLSearchParams(location.search);
+      const without = params.has('without');
+
+      if (without) document.querySelectorAll('.wideOnly').forEach((section) => section.remove());
+
+      const sticky = new StickyScrollTrigger('.root');
+
+      if (!without) {
+        ScrollTrigger.create({
+          ...sticky.createStickyTrigger({ trigger: '#wideScene', end: '+=600' }),
+          id: 'wideScene',
+        });
+        ScrollTrigger.create(sticky.createOverlapScroll({ trigger: '#card2' }));
+      }
+
+      if (!params.has('only')) {
+        ScrollTrigger.create({
+          ...sticky.createStickyTrigger({ trigger: '#scene', end: '+=400' }),
+          id: 'scene',
+          scrub: true,
+          animation: params.has('hidesItself')
+            ? gsap.to('#scene', { opacity: 0, display: 'none' })
+            : undefined,
+        });
+        ScrollTrigger.create(sticky.createOverlapScroll({ trigger: '#card1' }));
+      }
+
+      // The viewport width at GSAP's last refresh, a resize's included.
+      let refreshedAt = null;
+
+      ScrollTrigger.addEventListener('refresh', () => {
+        refreshedAt = window.innerWidth;
+      });
+      ScrollTrigger.refresh();
+
+      window.__refreshedAt = () => refreshedAt;
+      window.__refresh = () => ScrollTrigger.refresh();
+      window.__progress = (id) => ScrollTrigger.getById(id).progress;
+    </script>
+  </body>
+</html>

@@ -69,6 +69,8 @@ interface LayerBase {
   // freezeWindow.ts's LayerPlan).
   engagedStart: number;
   engagedEnd: number;
+  // Whether the last refresh() found trigger display: none. The layer holds nothing then.
+  hidden: boolean;
 }
 
 export interface SceneLayer extends LayerBase {
