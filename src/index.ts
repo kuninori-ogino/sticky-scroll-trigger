@@ -1076,7 +1076,7 @@ export default class StickyScrollTrigger {
   // The wrappers the DOM holds, as #engagedWindows counts them: a killed layer's stay until its
   // catch-up runs.
   #resetSceneCoverStickyState(): () => void {
-    return stripStickyPositions(this.#builtWrappers());
+    return stripStickyPositions(this.#builtWrappers(), isWebKit());
   }
 
   // Snapshots and resets every wrapped pin's own sticky state across `instances`, returning a
@@ -1088,7 +1088,7 @@ export default class StickyScrollTrigger {
   static #resetPinStickyState(instances: readonly StickyScrollTrigger[]): () => void {
     return stripStickyPositions(instances
       .flatMap((instance) => instance.#wrappedPinTriggers())
-      .filter((trigger) => trigger.style.position === 'sticky'));
+      .filter((trigger) => trigger.style.position === 'sticky'), isWebKit());
   }
 
   // Puts what besides `self`'s wrappers and pins can be stuck around the elements in `from` where

@@ -144,7 +144,8 @@ export const realScroll = (): number | null =>
 
 // Whether something besides `own` around an element in `from` can sit off its place at scroll 0:
 // a sticky element (stuck at its inset, or carried to its container's end), or a wrapper dormancy
-// moved past its freeze. Read only; a false yes costs a scroll to 0 and back.
+// moved past its freeze. A sticky one with neither top nor bottom (a pin reset for a read, say)
+// can't. Read only; a false yes costs a scroll to 0 and back.
 export const mayBeStuckAround = (
   from: readonly Element[],
   own: ReadonlySet<Element>,
@@ -160,7 +161,11 @@ export const mayBeStuckAround = (
 
       if (own.has(current)) continue;
 
-      if (moved.has(current) || getComputedStyle(current).position === 'sticky') return true;
+      if (moved.has(current)) return true;
+
+      const style = getComputedStyle(current);
+
+      if (style.position === 'sticky' && (style.top !== 'auto' || style.bottom !== 'auto')) return true;
     }
 
     return false;

@@ -289,8 +289,8 @@ describe('backToZeroAfterFunction', () => {
 describe('mayBeStuckAround', () => {
   it('finds a sticky ancestor besides the instance\'s own, up to the body', () => {
     document.body.innerHTML = `
-      <div class="page" style="position: sticky">
-        <div class="own" style="position: sticky"><p></p></div>
+      <div class="page" style="position: sticky; top: 0px">
+        <div class="own" style="position: sticky; bottom: 0px"><p></p></div>
       </div>
     `;
 
@@ -308,6 +308,12 @@ describe('mayBeStuckAround', () => {
     document.body.style.position = 'sticky';
 
     expect(mayBeStuckAround([p], own)).toBe(false);
+  });
+
+  it('passes over a sticky ancestor with neither top nor bottom', () => {
+    document.body.innerHTML = '<div style="position: sticky; left: 0px"><p></p></div>';
+
+    expect(mayBeStuckAround([document.querySelector<HTMLElement>('p')!], new Set())).toBe(false);
   });
 
   it('finds an ancestor dormancy moved past its freeze', () => {

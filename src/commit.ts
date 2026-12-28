@@ -8,9 +8,9 @@
 
 import {
   isLifted,
-  resetStickyPosition,
   restoreInline,
   restoreInlinePosition,
+  setImportant,
   setRangeHeight,
 } from './dom';
 import type { InlinePosition, PinOffsets } from './dom';
@@ -113,9 +113,7 @@ export const holdPinForRead = (trigger: HTMLElement): void => {
 // as it is stuck (an endTrigger there released late by trigger's border, or an item's margin).
 // left and right too, which a start or end function can read, so outer's offset isn't doubled.
 export const holdRelativeForRead = (trigger: HTMLElement): void => {
-  resetStickyPosition(trigger);
-  trigger.style.setProperty('left', 'auto', 'important');
-  trigger.style.setProperty('right', 'auto', 'important');
+  setImportant(trigger, { position: 'relative', top: 'auto', right: 'auto', bottom: 'auto', left: 'auto' });
 };
 
 export const clearStickyForRead = (wrapper: HTMLElement): void => {

@@ -306,16 +306,6 @@ export const compareDocumentOrder = (a: Element, b: Element): number => {
   return 0;
 };
 
-// The unstuck state a read needs: in flow, unshifted, and still a containing block for absolute
-// children, all !important so no stylesheet rule shifts it. bottom too, though a pin's trigger is
-// the page's: a relative box takes a sheet's bottom as it does top. The reads are vertical, so a
-// horizontal shift is left alone.
-export const resetStickyPosition = (el: HTMLElement): void => {
-  el.style.setProperty('position', 'relative', 'important');
-  el.style.setProperty('top', 'auto', 'important');
-  el.style.setProperty('bottom', 'auto', 'important');
-};
-
 // How far a relative position moves trigger, for outer to carry as GSAP's _swapPinIn copies a pin's
 // offsets onto its spacer (ScrollTrigger.js:652-657).
 export interface PinOffsets {
@@ -399,11 +389,24 @@ export const restoreIfWritten = (
   return true;
 };
 
-// Puts every element in its unstuck state and returns a function that restores it.
-export const stripStickyPositions = (elements: readonly HTMLElement[]): (() => void) => {
+// Takes every element's vertical offsets off, so none of them sticks, and returns a function that
+// restores them. The position stays, since switching it has Chromium restyle everything inside once
+// per read. Only two go relative: every element with asRelative, for WebKit, slow to lay out nested
+// sticky levels, stuck or not, and one with no position (a wrapper refresh() has cleared), to hold
+// its absolute content as it does once sticky. !important so no stylesheet rule shifts it, by its
+// bottom either. The reads are vertical, so a horizontal shift is left alone.
+export const stripStickyPositions = (
+  elements: readonly HTMLElement[],
+  asRelative = false,
+): (() => void) => {
   const saved = elements.map(captureInlinePosition);
 
-  elements.forEach(resetStickyPosition);
+  elements.forEach(({ style }) => {
+    if (asRelative || !style.position) style.setProperty('position', 'relative', 'important');
+
+    style.setProperty('top', 'auto', 'important');
+    style.setProperty('bottom', 'auto', 'important');
+  });
 
   return () => elements.forEach((el, i) => restoreInlinePosition(el, saved[i]));
 };
@@ -428,7 +431,7 @@ const createStructureElement = (): HTMLDivElement => {
   return el;
 };
 
-const setImportant = (el: HTMLElement, styles: Record<string, string>) => {
+export const setImportant = (el: HTMLElement, styles: Record<string, string>): void => {
   Object.entries(styles).forEach(([property, value]) => el.style.setProperty(property, value, 'important'));
 };
 

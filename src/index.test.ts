@@ -171,6 +171,14 @@ const placeAt = (el: HTMLElement, top: number) => {
   Object.defineProperty(el, 'offsetTop', { configurable: true, value: top });
 };
 
+// Whether a browser could have el stuck: a read takes the offsets off, not the position.
+const canStick = ({ style }: HTMLElement) => style.position === 'sticky' && style.top !== 'auto';
+
+const mockWebKit = () => {
+  vi.spyOn(navigator, 'vendor', 'get').mockReturnValue('Apple Computer, Inc.');
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Safari');
+};
+
 const setup = () => {
   document.body.innerHTML = `
     <div class="root">
@@ -698,8 +706,8 @@ describe('a layer whose trigger is display: none', () => {
     expect(read()).toEqual(hidden);
   });
 
-  // Made relative for the read, it would hold absolute content the page places against something
-  // outside the shared container.
+  // Made relative for the read, as a shown one is in WebKit, it would hold absolute content the
+  // page places against something outside the shared container.
   it('leaves a hidden trigger\'s level static in a read', () => {
     const { query, controller } = setup();
     const positions: string[] = [];
@@ -721,9 +729,40 @@ describe('a layer whose trigger is display: none', () => {
         return 900;
       },
     });
+    expect(read()).toEqual(['sticky']);
+
+    mockWebKit();
     expect(read()).toEqual(['relative']);
     query('.scene').style.display = 'none';
     expect(read()).toEqual(['']);
+    vi.restoreAllMocks();
+  });
+
+  // refresh() has the wrapper static then; the absolute content it holds once sticky would be read
+  // against something outside the shared container.
+  it('makes a shown trigger\'s level relative in a start function\'s read', () => {
+    const { query, controller } = setup();
+    const positions: string[] = [];
+
+    Object.defineProperty(query('.inside'), 'offsetTop', {
+      get: () => {
+        positions.push(query('.root').parentElement!.style.position);
+
+        return 900;
+      },
+    });
+    controller.createStickyTrigger({
+      trigger: '.scene',
+      start: () => {
+        controller.resolveScrollPosition('.inside', 'top top');
+
+        return 'top top';
+      },
+      end: '+=500',
+    });
+    controller.refresh();
+
+    expect(positions).toEqual(['relative']);
   });
 
   // Left on, .second's wrapper would hold .first's at its own bottom edge, and keep the rules the
@@ -2119,13 +2158,13 @@ describe('static getScrollTop()', () => {
 });
 
 // jsdom never sticks anything, so el reports a top 400px off whenever pin carries
-// position:sticky, standing in for the shift a stuck pin causes. A measurement that lands on the
-// natural value reset the pin first.
+// position:sticky with a top, standing in for the shift a stuck pin causes. A measurement that
+// lands on the natural value reset the pin first.
 describe('measuring while a pin is stuck', () => {
   const shiftWhileSticky = (el: HTMLElement, pin: HTMLElement, natural: number) => {
     Object.defineProperty(el, 'offsetTop', {
       configurable: true,
-      get: () => (pin.style.position === 'sticky' ? natural + 400 : natural),
+      get: () => (canStick(pin) ? natural + 400 : natural),
     });
   };
 
@@ -2325,6 +2364,22 @@ describe('measuring at scroll 0', () => {
     });
   };
 
+  const setupPinnedLink = () => {
+    document.body.innerHTML = `
+      <div class="root"></div>
+      <div class="pin"><a class="link"></a></div>
+      <div class="end"></div>
+    `;
+
+    const controller = new StickyScrollTrigger(query('.root'));
+
+    controller.createStickyPin({ trigger: query('.pin'), endTrigger: query('.end') });
+    controller.refresh();
+    scrolls = [];
+
+    return controller;
+  };
+
   const setupInPageSticky = () => {
     document.body.innerHTML = `
       <div class="auth" style="position: sticky; top: 0px">
@@ -2365,7 +2420,7 @@ describe('measuring at scroll 0', () => {
     expect(query('.auth').getAttribute('style')).toBe('position: sticky; top: 0px');
   });
 
-  // A read with every wrapper sticky lays out the whole nesting (see dormancy.ts).
+  // The read forces a layout, which the element's own read then shares.
   it('reads the scroll with the instance\'s own wrappers unstuck', () => {
     const controller = setupInPageSticky();
     const stickyAtRead: number[] = [];
@@ -2373,7 +2428,7 @@ describe('measuring at scroll 0', () => {
     controller.refresh();
     vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => {
       stickyAtRead.push(Array.from(document.querySelectorAll<HTMLElement>('.auth *'))
-        .filter((el) => el.style.position === 'sticky').length);
+        .filter(canStick).length);
 
       return scroll;
     });
@@ -2381,6 +2436,53 @@ describe('measuring at scroll 0', () => {
 
     expect(stickyAtRead.length).toBeGreaterThan(0);
     expect(stickyAtRead.every((count) => count === 0)).toBe(true);
+  });
+
+  // The pin keeps position:sticky for the read, but with no offset it can't be stuck.
+  it('getScrollTop measures inside a pin it has reset without scrolling', () => {
+    const controller = setupPinnedLink();
+
+    StickyScrollTrigger.getScrollTop(query('.link'), [controller]);
+
+    expect(scrolls).toEqual([]);
+  });
+
+  // The page's own sticky rule applies again there, and the read takes no offset off it.
+  it('getScrollTop measures at 0 inside a pin whose refresh() threw', () => {
+    document.body.innerHTML = `
+      <style>.pin { position: sticky; top: 0px; }</style>
+      <div class="root"></div>
+      <div class="pin"><a class="link"></a></div>
+    `;
+
+    const controller = new StickyScrollTrigger(query('.root'));
+
+    controller.createStickyPin({ trigger: query('.pin'), end: () => 'max' });
+    expect(() => controller.refresh()).toThrow();
+    carried(query('.link'), 100);
+
+    expect(StickyScrollTrigger.getScrollTop(query('.link'), [controller])).toBe(100);
+  });
+
+  // WebKit is slow to lay out a sticky pin inside another instance's nested levels.
+  it('getScrollTop makes a pin relative for its read in WebKit only', () => {
+    const controller = setupPinnedLink();
+    const positions: string[] = [];
+
+    Object.defineProperty(query('.link'), 'offsetTop', {
+      get: () => {
+        positions.push(query('.pin').style.position);
+
+        return 0;
+      },
+    });
+
+    StickyScrollTrigger.getScrollTop(query('.link'), [controller]);
+    mockWebKit();
+    StickyScrollTrigger.getScrollTop(query('.link'), [controller]);
+
+    expect(positions).toEqual(['sticky', 'relative']);
+    expect(query('.pin').style.position).toBe('sticky');
   });
 
   it('getScrollTop measures inside the page\'s own sticky element at 0', () => {
@@ -2479,7 +2581,7 @@ describe('measuring at scroll 0', () => {
       get: () => {
         pinStyles.push(query('.pin').style.position);
 
-        return wrapper.style.position === 'sticky' ? 400 : 100;
+        return canStick(wrapper) ? 400 : 100;
       },
     });
     clock += 1000;
@@ -8236,7 +8338,7 @@ describe('a kill followed by a GSAP refresh in the same task', () => {
     // The killed layer's padding is still in the DOM until the scroll stops, and a position
     // resolves against it. jsdom puts every section at 0, so 'top -150px' reaches the viewport's
     // top at 150. It never sticks anything, so .s3 reports a top 400px off whenever a wrapper
-    // around it carries position:sticky, standing in for the shift a stuck one causes.
+    // around it carries position:sticky with a top, standing in for the shift a stuck one causes.
     it('resets the killed layer\'s wrappers still in place before measuring', async () => {
       const { Cls } = makeClass({ rec: 0 });
       const { controller, vars, self } = setupScenes(Cls);
@@ -8246,7 +8348,7 @@ describe('a kill followed by a GSAP refresh in the same task', () => {
         configurable: true,
         get: () => {
           for (let el = s3.parentElement; el; el = el.parentElement) {
-            if (el.style.position === 'sticky') return 400;
+            if (canStick(el)) return 400;
           }
 
           return 0;

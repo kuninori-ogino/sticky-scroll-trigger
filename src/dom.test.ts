@@ -1581,13 +1581,21 @@ describe('stripStickyPositions', () => {
     return document.getElementById('el') as HTMLElement;
   };
 
-  it('puts each element in flow with no offset, !important so no stylesheet rule shifts it', () => {
+  it('takes each element\'s vertical offsets off, !important, and keeps its position', () => {
     const el = element('position: sticky; top: 10px');
 
     stripStickyPositions([el]);
 
     expect(el.style.cssText)
-      .toBe('position: relative !important; top: auto !important; bottom: auto !important;');
+      .toBe('position: sticky; top: auto !important; bottom: auto !important;');
+  });
+
+  it('makes an element with no position relative, to hold its absolute content', () => {
+    const el = element('');
+
+    stripStickyPositions([el]);
+
+    expect(el.style.position).toBe('relative');
   });
 
   it('puts an element with no inline values back to none', () => {
