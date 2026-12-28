@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>killBesideCover fixture</title>
+    <style>
+      body {
+        margin: 0;
+      }
+      section {
+        height: 100vh;
+      }
+      #pin {
+        height: 200px;
+      }
+      .spacer {
+        height: 300vh;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- #first's cover stays. ?killed=cover kills #second's, ?killed=pin the pin. -->
+    <div class="root">
+      <section id="first"></section>
+      <section id="second"></section>
+      <div id="pin"></div>
+      <section id="third"></section>
+    </div>
+    <div class="spacer"></div>
+
+    <script type="module">
+      import gsap from 'gsap';
+      import { ScrollTrigger } from 'gsap/ScrollTrigger';
+      import StickyScrollTrigger from '../../src/index.ts';
+
+      gsap.registerPlugin(ScrollTrigger);
+
+      const sticky = new StickyScrollTrigger('.root');
+
+      ScrollTrigger.create(sticky.createOverlapScroll({ trigger: '#first' }));
+
+      const killed = ScrollTrigger.create(
+        new URLSearchParams(window.location.search).get('killed') === 'pin'
+          ? sticky.createStickyPin({ trigger: '#pin', end: '+=100' })
+          : sticky.createOverlapScroll({ trigger: '#second' }),
+      );
+
+      ScrollTrigger.refresh();
+
+      // What shows at the viewport's top 50px past the kill, with the page still scrolling: #pin,
+      // which starts at 1440.
+      window.__scrollPastKill = async () => {
+        for (let y = 0; y <= 1500; y += 50) {
+          window.scrollTo(0, y);
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+
+          if (y === 1450) killed.kill();
+        }
+
+        return {
+          shown: document.elementFromPoint(10, 10)?.id,
+          scrolling: ScrollTrigger.isScrolling(),
+        };
+      };
+      window.__ready = true;
+    </script>
+  </body>
+</html>

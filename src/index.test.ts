@@ -4085,6 +4085,33 @@ describe('cover z-order lift re-sync', () => {
     expect(later.style.zIndex).toBe('');
   });
 
+  // .base's cover, still stuck, would paint over what the kills put back beside it until the scroll
+  // stops.
+  it('lifts what each kill in one scroll puts back beside an earlier cover', async () => {
+    const { Cls } = makeClass({ rec: 0 });
+    const self = Object.create(Cls.prototype) as ScrollTrigger;
+    const { controller } = setupCover();
+    const pinned = appendSection('pinned');
+    const last = appendSection('last');
+    const coverVars = controller.createOverlapScroll({ trigger: '.cover' });
+    const pinVars = controller.createStickyPin({ trigger: pinned });
+
+    controller.refresh();
+    Cls.scrolling = true;
+
+    coverVars.onKill!(self);
+    await flushMicrotasks();
+    expect(last.style.zIndex).toBe('1');
+
+    pinVars.onKill!(self);
+    await flushMicrotasks();
+    expect(pinned.style.zIndex).toBe('1');
+
+    controller.destroy();
+    expect(Array.from(query('.root').children, (el) => (el as HTMLElement).style.cssText))
+      .toEqual(['', '', '', '']);
+  });
+
   // Building moves the second layer's trigger and everything above it into a wrapper, which cuts
   // the first layer's sibling chain short at that trigger. The elements it loses that way are the
   // second layer's own covering side, so between them the two still reach everything.
@@ -9148,6 +9175,32 @@ describe('a refresh that arrives during a DOM move', () => {
     controller.destroy();
     expect(Array.from(query('.root').children, ({ className }) => className))
       .toEqual(['a', 'b', 'c']);
+  });
+
+  // Lifted by the kill as well as by the refresh() around it, a section would keep one of the two.
+  it('leaves no lift behind when a cover is killed inside another\'s move', () => {
+    document.body.innerHTML = `
+      <main class="root">
+        <section class="a"></section>
+        <section class="b"><x-moved></x-moved></section>
+        <section class="c"></section>
+        <section class="d"></section>
+      </main>`;
+
+    const controller = new StickyScrollTrigger(query('.root'));
+
+    controller.createOverlapScroll({ trigger: '.a' });
+    controller.createOverlapScroll({ trigger: '.b' });
+
+    const { onKill } = controller.createOverlapScroll({ trigger: '.c' });
+
+    onNextConnected(() => onKill?.(makeOwnClassSelf()));
+    controller.refresh();
+    expect(query('.d').style.zIndex).toBe('1');
+
+    controller.destroy();
+    expect(Array.from(query('.root').children, (el) => (el as HTMLElement).style.cssText))
+      .toEqual(['', '', '', '']);
   });
 
   // The move runs page code: a component's connectedCallback, say.

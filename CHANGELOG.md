@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Documented that while a script keeps scrolling the page, a same-page link followed from inside a dwell or a cover's pin lands off by about a frame's scroll in Safari and in Firefox before 159. Behavior is unchanged (see [Same-page links](README.md#same-page-links)).
 - Layers whose `trigger` is `display: none` (a section hidden at a breakpoint, say) now hold nothing until a refresh finds it shown, as with GSAP's pins. Until now, a hidden `createStickyTrigger` section froze the shared container at the top of the page for its dwell, and a hidden card in a stack of `createOverlapScroll` layers kept the sections before it stuck there.
 - `createStickyPin` pins whose `end` comes before they engage (a sidebar taller than the article beside it, with `end: 'bottom bottom'`, say) now stay where they are in Firefox and Safari too, as with GSAP's `pin`. Until now, scrolling past one moved it down by its top margin for good: any margin in Firefox, one larger than the pin itself in Safari.
+- Sections after a `createOverlapScroll` layer killed while the page scrolls (`once: true` on the last card of a stack, say) now stay in view. Until now, the card before it, unless killed too, covered them until the scroll stopped. A `createStickyPin` pin killed in view beside that card went under it too.
 
 ## [0.20.0] - 2026-12-05
 

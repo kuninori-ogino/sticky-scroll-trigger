@@ -1597,6 +1597,25 @@ test('createStickyPin holds until its end when the covers around it are killed m
   }
 });
 
+// The earlier cover, still stuck, would paint over what the kill puts back beside it until the
+// scroll stops.
+for (const killed of ['cover', 'pin']) {
+  test(`a ${killed} killed mid-scroll leaves nothing under an earlier cover`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto(`/fixtures/killBesideCover.html?killed=${killed}`);
+
+    type FixtureWindow = Window & {
+      __ready: boolean;
+      __scrollPastKill: () => Promise<{ shown?: string; scrolling: boolean }>;
+    };
+
+    await page.waitForFunction(() => (window as unknown as FixtureWindow).__ready);
+
+    expect(await page.evaluate(() => (window as unknown as FixtureWindow).__scrollPastKill()))
+      .toEqual({ shown: 'pin', scrolling: true });
+  });
+}
+
 // Each pin holds through the scroll its end names and moves a pixel later, whatever its margins,
 // negative and percentage ones too. So do floated and inline-level pins and an inline-level flex
 // item, whose top margin and line strut sit inside the range. One whose end comes before it

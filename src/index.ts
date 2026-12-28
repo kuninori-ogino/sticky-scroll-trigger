@@ -683,6 +683,14 @@ export default class StickyScrollTrigger {
     // Nothing built has no dwell to take off.
     if (this.#built) this.#keepContentPending = true;
 
+    // Lifts what the unwrap put back beside an earlier cover, whose wrapper, still stuck, would
+    // paint over it until the scroll stops. Per kill, since a batch held till then can take more,
+    // and off the stack, since a run around the kill lifts too.
+    queueMicrotask(() => {
+      this.#restoreCoverLifts();
+      this.#liftCovers();
+    });
+
     if (pendingCatchUps.has(this)) return;
 
     // Lets that GSAP refresh measure without the killed layers, even with no layer left to run
