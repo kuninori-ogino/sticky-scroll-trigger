@@ -771,6 +771,31 @@ describe('a layer whose trigger is display: none', () => {
     expect(read()).toEqual(shown);
   });
 
+  // .pin sits alone in its pin's wrappers, which .second's wrapper holds while .second shows.
+  it('ends the cover before it where the next section shown arrives', () => {
+    document.body.innerHTML = `
+      <div class="root">
+        <section class="first"></section>
+        <section class="pin" style="display: none"></section>
+        <section class="second"></section>
+        <section class="third"></section>
+      </div>`;
+    placeAt(query('.second'), 700);
+    placeAt(query('.third'), 900);
+
+    const controller = new StickyScrollTrigger(query('.root'));
+    const { end } = controller.createOverlapScroll({ trigger: '.first' });
+
+    controller.createOverlapScroll({ trigger: '.second' });
+    controller.createStickyPin({ trigger: '.pin' });
+    controller.refresh();
+    expect((end as () => number)()).toBe(700);
+
+    query('.second').style.display = 'none';
+    controller.refresh();
+    expect((end as () => number)()).toBe(900);
+  });
+
   // Each move reloads an iframe in there.
   it('moves nothing in a refresh that finds a cover\'s trigger hidden', () => {
     document.body.innerHTML = `
@@ -2494,6 +2519,28 @@ describe('measuring at scroll 0', () => {
 
     expect(new Set(seen)).toEqual(new Set([1200]));
     expect(scrolls).toEqual([]);
+  });
+
+  // The auto end reads .bar in the hidden cover's place.
+  it('refresh() measures a stuck sibling after a hidden cover at 0, mid-scroll too', () => {
+    document.body.innerHTML = `
+      <div class="root">
+        <section class="base"></section>
+        <section style="display: none"></section>
+        <div class="bar" style="position: sticky; top: 0px"></div>
+      </div>
+    `;
+    carried(query('.bar'), 700);
+
+    const controller = new StickyScrollTrigger(query('.root'));
+    const { Cls } = makeClass({ rec: 0 });
+    const vars = controller.createOverlapScroll({ trigger: query('.base') });
+
+    vars.onRefreshInit?.(Object.create(Cls.prototype) as ScrollTrigger);
+    Cls.scrolling = true;
+    controller.refresh();
+
+    expect((vars.end as () => number)()).toBe(700);
   });
 
   // In place reads the same, so GSAP's count of the library's own trip needs no trip either.

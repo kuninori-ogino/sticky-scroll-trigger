@@ -273,6 +273,13 @@ describe('measureLayer', () => {
     expect(measurement.end).toEqual<EndSpec>({ mode: 'auto' });
   });
 
+  it('reads coverTop past siblings with display: none', () => {
+    query('.b').outerHTML = '<script class="b"></script><div hidden></div><section class="c"></section>';
+    Object.defineProperty(query('.c'), 'offsetTop', { value: 500 });
+
+    expect(measure(cover()).coverTop).toBe(500);
+  });
+
   it('re-evaluates function-valued start and end on every call', () => {
     let dwell = 500;
     const layer = scene({ start: () => 'center center', end: () => `+=${dwell}` });

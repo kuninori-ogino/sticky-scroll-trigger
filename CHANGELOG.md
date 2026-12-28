@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Layers whose `trigger` is `display: none` (a section hidden at a breakpoint, say) now hold nothing until a refresh finds it shown, as with GSAP's pins. Until now, a hidden `createStickyTrigger` section froze the shared container at the top of the page for its dwell, and a hidden card in a stack of `createOverlapScroll` layers kept the sections before it stuck there.
 - `createStickyPin` pins whose `end` comes before they engage (a sidebar taller than the article beside it, with `end: 'bottom bottom'`, say) now stay where they are in Firefox and Safari too, as with GSAP's `pin`. Until now, scrolling past one moved it down by its top margin for good: any margin in Firefox, one larger than the pin itself in Safari.
 - Sections after a `createOverlapScroll` layer killed while the page scrolls (`once: true` on the last card of a stack, say) now stay in view. Until now, the card before it, unless killed too, covered them until the scroll stopped. A `createStickyPin` pin killed in view beside that card went under it too.
+- Effects on a `createOverlapScroll` layer with the auto `end` now run through the whole rise when the element right after `trigger` is `display: none` (a `<script>`, say, or a section hidden at a breakpoint): the window ends where the next sibling shown arrives. Until now, the window came out empty, so a scrubbed effect jumped to its end as the rise began (see [`createOverlapScroll`](README.md#createoverlapscrolloptions)).
 
 ## [0.20.0] - 2026-12-05
 

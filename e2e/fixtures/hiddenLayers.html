@@ -77,7 +77,7 @@
             ? gsap.to('#scene', { opacity: 0, display: 'none' })
             : undefined,
         });
-        ScrollTrigger.create(sticky.createOverlapScroll({ trigger: '#card1' }));
+        ScrollTrigger.create({ ...sticky.createOverlapScroll({ trigger: '#card1' }), id: 'card1' });
       }
 
       // The viewport width at GSAP's last refresh, a resize's included.
@@ -91,6 +91,7 @@
       window.__refreshedAt = () => refreshedAt;
       window.__refresh = () => ScrollTrigger.refresh();
       window.__progress = (id) => ScrollTrigger.getById(id).progress;
+      window.__card1 = () => ScrollTrigger.getById('card1');
     </script>
   </body>
 </html>

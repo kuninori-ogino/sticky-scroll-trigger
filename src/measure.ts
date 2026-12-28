@@ -8,7 +8,7 @@
  * half, which is pure.
  */
 
-import { describeElement, documentTop, measurePageHeight } from './dom';
+import { describeElement, documentTop, logicalNextSibling, measurePageHeight } from './dom';
 import type { EndSpec, LayerMeasurement, StartSpec } from './freezeWindow';
 import {
   classifyPosition,
@@ -150,6 +150,17 @@ export const resolveStartSpec = (
   }
 };
 
+// A <script> or a section hidden at this width takes up no space, so what rises over trigger starts
+// at the first sibling that does. No cover wrapper gets in the way: each ends at its trigger and
+// comes off while that is hidden.
+export const firstShownFrom = (cover: Element): Element => {
+  let el: Element | null = cover;
+
+  while (el && getComputedStyle(el).display === 'none') el = logicalNextSibling(el, new Set());
+
+  return el ?? cover;
+};
+
 // Measures one layer's natural absolute position and resolves its start/end, in
 // index.ts's phase 1 (#measureLayers).
 export const measureLayer = (
@@ -199,7 +210,7 @@ export const measureLayer = (
     triggerHeight: elementHeight,
     triggerEnclosedBy: indicesWhere((trigger) => trigger.contains(layer.trigger)),
     wrapperTop: layer.wrapper ? documentTop(layer.wrapper) : 0,
-    coverTop: layer.kind === 'cover' ? documentTop(layer.cover) : 0,
+    coverTop: layer.kind === 'cover' ? documentTop(firstShownFrom(layer.cover)) : 0,
     end,
     endTrigger: {
       isSelf: endTriggerIsSelf,

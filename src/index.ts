@@ -106,7 +106,7 @@ import {
   TIE_TOLERANCE_PX,
 } from './freezeWindow';
 import type { EndSpec, LayerMeasurement } from './freezeWindow';
-import { measureLayer } from './measure';
+import { firstShownFrom, measureLayer } from './measure';
 import {
   classifyPosition,
   endOrDefault,
@@ -1176,13 +1176,13 @@ export default class StickyScrollTrigger {
     );
   }
 
-  // What refresh() reads the position of. A cover is a sibling of its trigger, so only the cover
-  // itself adds to what holds the trigger.
+  // What refresh() reads the position of. The element read for a cover is a sibling of its trigger,
+  // so only that element itself adds to what holds the trigger.
   #measuredElements(): Element[] {
     const read = [...this.#layers, ...this.#pinLayers].flatMap((layer) => [
       layer.trigger,
       layer.endTrigger,
-      ...('cover' in layer && layer.cover ? [layer.cover] : []),
+      ...('cover' in layer && layer.cover ? [firstShownFrom(layer.cover)] : []),
     ]);
 
     return [this.#rootElement, ...read, ...(this.#scrollMarginSync?.targets() ?? [])];

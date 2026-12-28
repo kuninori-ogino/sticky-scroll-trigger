@@ -4287,23 +4287,25 @@ for (const coverEnd of ['max', 'outside']) {
   });
 }
 
-// Where each section shown is, every 100px down the page.
-const sectionTops = (page: Page) => page.evaluate(() => {
+// #card1's window, if it has a layer, then the tops of the sections shown at every 100px of scroll.
+const readHiddenLayers = (page: Page) => page.evaluate(() => {
   const sections = Array.from(document.querySelectorAll('section'))
     .filter((section) => section.offsetHeight > 0);
   const max = document.documentElement.scrollHeight - window.innerHeight;
-  const tops: string[] = [];
+  const card1 = (window as unknown as HiddenLayersWindow).__card1();
+  const read = [`card1 ${card1?.start}-${card1?.end}`];
 
   for (let scroll = 0; scroll <= max; scroll += 100) {
     window.scrollTo(0, scroll);
-    tops.push(`${scroll}: ${sections.map((section) =>
+    read.push(`${scroll}: ${sections.map((section) =>
       `${section.id} ${Math.round(section.getBoundingClientRect().top)}`).join(', ')}`);
   }
 
-  return tops;
+  return read;
 });
 
 interface HiddenLayersWindow {
+  __card1: () => { start: number; end: number } | undefined;
   __progress: (id: string) => number;
   __refresh: () => void;
   __refreshedAt: () => number | null;
@@ -4317,7 +4319,7 @@ for (const [layers, query] of [['next to others', ''], ['alone', 'only&']]) {
       await page.setViewportSize({ width, height: 720 });
       await page.goto(`/fixtures/hiddenLayers.html?${query}${extra}`);
 
-      return sectionTops(page);
+      return readHiddenLayers(page);
     };
 
     const narrow = await load(600, 'without');
@@ -4330,11 +4332,11 @@ for (const [layers, query] of [['next to others', ''], ['alone', 'only&']]) {
 
     expect(await jumpTo(page, 'card1', fromTop.scroll + 900, 'scrollIntoView')).toEqual(fromTop);
 
-    for (const [width, tops] of [[1000, wide], [600, narrow]] as const) {
+    for (const [width, expected] of [[1000, wide], [600, narrow]] as const) {
       await page.setViewportSize({ width, height: 720 });
       await expect.poll(() => page.evaluate(() =>
         (window as unknown as HiddenLayersWindow).__refreshedAt())).toBe(width);
-      expect(await sectionTops(page), `at ${width}px`).toEqual(tops);
+      expect(await readHiddenLayers(page), `at ${width}px`).toEqual(expected);
     }
   });
 }
