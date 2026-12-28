@@ -10,12 +10,14 @@
  */
 
 import {
+  bodyScrolls,
   boxParent,
   captureInline,
   compareDocumentOrder,
   isTransformed,
   measureDocumentHeight,
   restoreInline,
+  scrolls,
 } from './dom';
 import {
   addGsapListener,
@@ -148,13 +150,6 @@ const hasTransform = (el: HTMLElement | null, memo: Map<Element, boolean>): bool
 
   return result;
 };
-
-const scrolls = (style: CSSStyleDeclaration): boolean =>
-  ![style.overflowX, style.overflowY].every((v) => v === 'visible' || v === 'clip');
-// body scrolls the page itself once html's overflow isn't visible (it no longer goes to the
-// viewport), and then window.scrollY stays 0 and the window gets no scroll events.
-const bodyScrolls = (): boolean =>
-  scrolls(getComputedStyle(document.documentElement)) && scrolls(getComputedStyle(document.body));
 
 // memo keeps elements sharing an ancestor chain from walking it again, as in hasTransform.
 const isInsideScroller = (el: HTMLElement, memo: Map<Element, boolean>): boolean => {

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import gsap from 'gsap';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   captureInline,
   captureInlinePosition,
@@ -1736,6 +1736,102 @@ describe('documentTop', () => {
     expect(foreign).not.toBeInstanceOf(HTMLElement);
     expect(documentTop(foreign)).toBe(120);
     expect(measureUsedHeight(foreign)).toBe(46);
+  });
+
+  // jsdom's numbers are all 0, so a child of body, body and html get the ones a browser gives.
+  describe('under what html and body put above the page', () => {
+    const { body, documentElement: html } = document;
+
+    const childOfBody = () => {
+      body.innerHTML = '<div></div>';
+
+      const child = body.firstElementChild as HTMLElement;
+
+      Object.defineProperties(child, { offsetTop: { value: 120 }, offsetParent: { value: body } });
+
+      return child;
+    };
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      html.removeAttribute('style');
+      body.removeAttribute('style');
+    });
+
+    it('counts only the margin of a body a scroll lock has fixed at minus the scroll', () => {
+      body.style.position = 'fixed';
+      vi.spyOn(body, 'getBoundingClientRect').mockReturnValue({ top: -400 } as DOMRect);
+
+      expect(documentTop(childOfBody())).toBe(120);
+
+      body.style.marginTop = '60px';
+
+      expect(documentTop(childOfBody())).toBe(180);
+
+      // Some locks hold the page by the margin instead.
+      body.style.marginTop = '-400px';
+
+      expect(documentTop(childOfBody())).toBe(120);
+    });
+
+    // Fixed at the top of the page, body covers html's margin.
+    it('counts html\'s margin under a scroll lock at the top of the page', () => {
+      html.style.marginTop = '32px';
+      body.style.position = 'fixed';
+      vi.spyOn(html, 'getBoundingClientRect').mockReturnValue({ top: 32 } as DOMRect);
+
+      expect(documentTop(childOfBody())).toBe(152);
+    });
+
+    it('counts only the margin of a body a scroll lock has moved above the page', () => {
+      body.style.position = 'absolute';
+      body.style.marginTop = '60px';
+      html.style.marginTop = '32px';
+
+      const rect = vi.spyOn(body, 'getBoundingClientRect').mockReturnValue({ top: -340 } as DOMRect);
+
+      expect(documentTop(childOfBody())).toBe(212);
+
+      // Not locked: what's painted counts.
+      rect.mockReturnValue({ top: -10 } as DOMRect);
+
+      expect(documentTop(childOfBody())).toBe(142);
+    });
+
+    it('measures body where the computed transform is empty, as in an older jsdom', () => {
+      vi.spyOn(window, 'getComputedStyle').mockReturnValue({ transform: '' } as CSSStyleDeclaration);
+
+      expect(documentTop(body)).toBe(0);
+    });
+
+    it('adds the border Firefox takes off a child\'s offset and shows in body\'s own', () => {
+      vi.spyOn(body, 'offsetTop', 'get').mockReturnValue(-12);
+
+      expect(documentTop(childOfBody())).toBe(132);
+
+      // Once body scrolls the page itself, its child's offset has the border.
+      body.style.overflowY = 'auto';
+
+      expect(documentTop(childOfBody())).toBe(132);
+
+      html.style.overflowY = 'auto';
+
+      expect(documentTop(childOfBody())).toBe(120);
+
+      html.style.overflowY = 'clip';
+
+      expect(documentTop(childOfBody())).toBe(120);
+
+      body.style.overflowY = 'visible';
+
+      expect(documentTop(childOfBody())).toBe(132);
+    });
+
+    it('rounds as offsetTop does, so what is level on the page ties', () => {
+      html.style.marginTop = '32.5px';
+
+      expect(documentTop(childOfBody())).toBe(153);
+    });
   });
 });
 

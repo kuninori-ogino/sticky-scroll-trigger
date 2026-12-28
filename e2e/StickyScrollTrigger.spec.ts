@@ -151,6 +151,98 @@ test('documentTop is corrupted by an actively-stuck sticky ancestor (why pass 1 
   expect(result.stuck).toBe(result.beforeSticky + 400);
 });
 
+// The offsetParent chain leaves out what html and body put above the page. WordPress's admin bar is
+// a margin on html.
+for (const [shape, css] of [
+  ['a margin on html', 'html { margin-top: 32px }'],
+  ['a border and a padding on html', 'html { border-top: 12px solid; padding-top: 20px }'],
+  ['a margin on a relative body', 'body { position: relative; margin-top: 32px }'],
+  [
+    'a margin collapsing through a relative body',
+    'body { position: relative } .Spacer:first-child { margin-top: 32px }',
+  ],
+  [
+    'a border and a padding on a relative body',
+    'body { position: relative; border-top: 12px solid; padding-top: 20px }',
+  ],
+  ['a relative body\'s top', 'body { position: relative; top: 32px }'],
+  ['a border on a static body', 'body { border-top: 12px solid }'],
+  [
+    'a border on a body that is a scroller of its own',
+    'html, body { overflow-x: hidden } body { border-top: 12px solid }',
+  ],
+  [
+    'a border on a body that is a scroller under a clipped html',
+    'html { overflow-x: clip } body { overflow-x: hidden; border-top: 12px solid }',
+  ],
+]) {
+  test(`documentTop counts ${shape}`, async ({ page }) => {
+    await page.goto('/fixtures/documentTop.html');
+    await page.addStyleTag({ content: css });
+
+    const gaps = await page.evaluate(() => {
+      const { __documentTop } = window as unknown as { __documentTop: (el: Element) => number };
+      const absolute = document.createElement('div');
+
+      absolute.style.cssText = 'position: absolute; top: 90px';
+      document.body.append(absolute);
+
+      return [0, 400].flatMap((scroll) => {
+        window.scrollTo(0, scroll);
+
+        return [
+          document.documentElement,
+          document.body,
+          document.querySelector('.Frame')!,
+          document.getElementById('target')!,
+          absolute,
+        ].map((el) => __documentTop(el) - el.getBoundingClientRect().top - window.scrollY);
+      });
+    });
+
+    expect(gaps).toEqual(Array(10).fill(0));
+  });
+}
+
+// documentTop of body and the target, with css as body's inline style.
+const topsUnder = (page: Page, css: string) => page.evaluate((value) => {
+  const { __documentTop } = window as unknown as { __documentTop: (el: Element) => number };
+
+  document.body.style.cssText = value;
+
+  return [document.body, document.getElementById('target')!].map((el) => __documentTop(el));
+}, css);
+
+// A page transition can be moving body while a refresh() measures.
+test('documentTop leaves a transform on a relative body out', async ({ page }) => {
+  await page.goto('/fixtures/documentTop.html');
+
+  const base = 'position: relative; margin-top: 32px';
+  const still = await topsUnder(page, base);
+
+  for (const css of ['transform: translateY(20px)', 'transform: scale(0.9)']) {
+    expect(await topsUnder(page, `${base}; ${css}`), css).toEqual(still);
+  }
+});
+
+// Libraries lock the page behind a modal this way, and a resize can refresh() meanwhile.
+for (const position of ['static', 'relative']) {
+  test(`documentTop stays put while a scroll lock moves a ${position} body`, async ({ page }) => {
+    await page.goto('/fixtures/documentTop.html');
+    await page.addStyleTag({
+      content: `html { margin-top: 32px } body { position: ${position}; margin-top: 60px }`,
+    });
+    await page.evaluate(() => window.scrollTo(0, 400));
+
+    const free = await topsUnder(page, '');
+
+    for (const lock of ['fixed', 'absolute']) {
+      expect(await topsUnder(page, `position: ${lock}; top: -400px; width: 100%`), lock)
+        .toEqual(free);
+    }
+  });
+}
+
 // The corruption above cancels out for a Scene layer's own dwell computation (it's a difference
 // of two documentTop calls sharing the same stuck ancestors), but createStickyPin's trigger and
 // endTrigger aren't guaranteed to: both are allowed outside the shared container entirely. This

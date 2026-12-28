@@ -87,7 +87,8 @@ const paintedScale = (el: Element): number => {
 const transformShift = (el: Element): number => {
   const { transform, transformOrigin } = getComputedStyle(el);
 
-  if (transform === 'none') return 0;
+  // An older jsdom (26, say) reports '', and has no DOMMatrixReadOnly.
+  if (!transform || transform === 'none') return 0;
 
   const { b, d, f } = new DOMMatrixReadOnly(transform);
   const [originX, originY] = transformOrigin.split(' ').map(parseFloat);
@@ -100,6 +101,18 @@ const transformShift = (el: Element): number => {
 export const isTransformed = (style: CSSStyleDeclaration): boolean =>
   [style.transform, style.translate, style.scale, style.rotate]
     .some((value) => value !== undefined && value !== '' && value !== 'none');
+
+export const scrolls = (style: CSSStyleDeclaration): boolean =>
+  ![style.overflowX, style.overflowY].every((v) => v === 'visible' || v === 'clip');
+
+// body scrolls the page itself once html's overflow isn't visible, clip included (body's no longer
+// goes to the viewport), and then window.scrollY stays 0 and the window gets no scroll events.
+export const bodyScrolls = (): boolean => {
+  const { overflowX, overflowY } = getComputedStyle(document.documentElement);
+
+  return [overflowX, overflowY].some((v) => v !== 'visible')
+    && scrolls(getComputedStyle(document.body));
+};
 
 // Whether an ancestor is one offsetTop would count from, and has a box to read the gap from.
 const isOffsetHolder = (el: Element, isFixed: boolean): boolean => {
@@ -149,11 +162,47 @@ const paintedDocumentTop = (el: Element): number => {
   return Math.round(painted - transformShift(el) + 0.005);
 };
 
+// Where html's or body's top edge is on the page, transforms aside. body's comes from painted
+// boxes, the only place a margin collapsed through it shows. While a modal's scroll lock holds it
+// (fixed, or above the page's top), it adds only a non-negative margin (see ARCHITECTURE.md's
+// "Two-pass position measurement"). Rounded as offsetTop is, so what's level on the page ties.
+const pageRootTop = (el: HTMLElement): number => {
+  const { body, documentElement } = document;
+  let top = parseFloat(getComputedStyle(documentElement).marginTop) || 0;
+
+  if (el === body) {
+    const { marginTop, position } = getComputedStyle(body);
+    const painted = body.getBoundingClientRect().top - documentElement.getBoundingClientRect().top
+      - transformShift(body);
+
+    top += position === 'fixed' || top + painted < 0
+      ? Math.max(parseFloat(marginTop) || 0, 0)
+      : painted;
+  }
+
+  return Math.round(top);
+};
+
+// Where on the page the offsetTop of a child of body counts from: body's top edge once it's
+// positioned, else html's, except for an absolute child. Firefox leaves body's border out of those
+// offsets and shows it, negative, in body's own, unless body scrolls the page itself.
+const bodyOffsetOrigin = (child: Element): number => {
+  const { body, documentElement } = document;
+  const isPositioned = getComputedStyle(body).position !== 'static';
+
+  if (!isPositioned && getComputedStyle(child).position === 'absolute') return 0;
+
+  return pageRootTop(isPositioned ? body : documentElement) - (bodyScrolls() ? 0 : body.offsetTop);
+};
+
 // Computes an element's absolute top position in the document via the offsetParent chain
 // (unlike getBoundingClientRect, this is unaffected by sticky pinning or transforms).
-// offsetTop excludes the offsetParent's top border width, so clientTop is added back at each step.
+// offsetTop excludes the offsetParent's top border width, so clientTop is added back at each step
+// up to body.
 export const documentTop = (el: Element): number => {
   if (!hasOffsets(el) || enclosingSvg(el)) return paintedDocumentTop(el);
+
+  if (el === document.body || el === document.documentElement) return pageRootTop(el);
 
   let top = 0;
   let node: HTMLElement | null = el;
@@ -162,6 +211,8 @@ export const documentTop = (el: Element): number => {
     top += node.offsetTop;
 
     const parent = node.offsetParent as HTMLElement | null;
+
+    if (parent === document.body) return top + bodyOffsetOrigin(node);
 
     if (parent) top += parent.clientTop;
 
