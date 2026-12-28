@@ -5227,6 +5227,25 @@ test('a later layer\'s onRefreshInit changes reach every window in GSAP\'s refre
   expect((await read()).windows).toEqual([[200, 650], [950, 1150], [1700, 1900]]);
 });
 
+// refreshCount.html's hook.
+interface RefreshCountWindow {
+  __countRefreshes: () => number;
+}
+
+// Reading the page's height for a pin clears every pin range and puts it back.
+test('a GSAP refresh runs refresh() once per instance with pins on the page', async ({ page }) => {
+  await page.goto('/fixtures/refreshCount.html');
+  await page.waitForFunction(() => (window as never as RefreshCountWindow).__countRefreshes);
+
+  const count = () =>
+    page.evaluate(() => (window as never as RefreshCountWindow).__countRefreshes());
+
+  expect(await count()).toBe(1);
+
+  await page.evaluate(() => window.scrollTo(0, 700));
+  expect(await count(), 'mid-page').toBe(1);
+});
+
 // instanceOrder.html's hooks.
 interface InstanceOrderWindow {
   __ready?: boolean;

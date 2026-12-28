@@ -204,6 +204,11 @@ export const settleSmoothScroll = (scroller: HTMLElement | null): void => {
 // refreshes, and would otherwise be measured as page.
 const pinRanges = new Set<HTMLElement>();
 
+// Whether a MutationObserver's record is of a pin range itself, as when
+// measureDocumentHeightWithoutPinRanges clears one and puts it back.
+export const isPinRangeWrite = ({ target }: MutationRecord): boolean =>
+  pinRanges.has(target as HTMLElement);
+
 // The page's height with every pin range cleared, so none of them counts toward it. Clearing a
 // range moves nothing else: its outer keeps the reserved height.
 export const measureDocumentHeightWithoutPinRanges = (): number => {

@@ -1160,6 +1160,29 @@ describe('registerLayer\'s onRefreshInit', () => {
       expect(refreshes).toHaveBeenCalledTimes(2);
     });
 
+    // Each refresh reads the page's height for the pins, which clears every pin range and puts it
+    // back.
+    it('refreshes again only once the DOM has changed since, with pins on the page', () => {
+      const { controller, vars, refreshes } = setupThree();
+
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        '<div class="other"></div><p class="p1"></p><p class="p2"></p>',
+      );
+
+      const other = new StickyScrollTrigger(query('.other'));
+      const pins = [
+        other.createStickyPin({ trigger: query('.p1') }),
+        controller.createStickyPin({ trigger: query('.p2') }),
+      ];
+
+      pins.forEach(({ onRefreshInit }) => onRefreshInit?.(refreshingSelf));
+      query('.s2').style.height = '500px';
+      vars.forEach(({ onRefreshInit }) => onRefreshInit?.(refreshingSelf));
+
+      expect(refreshes).toHaveBeenCalledTimes(2);
+    });
+
     // A registration changes no DOM until the rebuild, and a layer created during GSAP's dispatch
     // gets no call of its own in it.
     it('refreshes again once a layer has been registered since', () => {

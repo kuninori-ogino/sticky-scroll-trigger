@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>refreshCount fixture</title>
+    <style>
+      body {
+        margin: 0;
+      }
+      section,
+      p {
+        height: 300px;
+        margin: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="root">
+      <section></section>
+      <section></section>
+    </div>
+    <div class="other"></div>
+    <p class="otherPin"></p>
+    <p class="ownPin"></p>
+    <div style="height: 4000px"></div>
+
+    <script type="module">
+      import gsap from 'gsap';
+      import { ScrollTrigger } from 'gsap/ScrollTrigger';
+      import StickyScrollTrigger from '../../src/index.ts';
+
+      gsap.registerPlugin(ScrollTrigger);
+
+      const sticky = new StickyScrollTrigger('.root');
+      const other = new StickyScrollTrigger('.other');
+      let refreshes = 0;
+
+      // The pins come first, so every layer's handler runs after theirs. The other instance's pin
+      // comes before this one's, or its refresh() would count as a change.
+      ScrollTrigger.create(other.createStickyPin({ trigger: '.otherPin', end: '+=200' }));
+      ScrollTrigger.create(sticky.createStickyPin({ trigger: '.ownPin', end: '+=200' }));
+      ScrollTrigger.create(
+        sticky.createStickyTrigger({
+          trigger: 'section:first-child',
+          // refresh() calls this once.
+          start: () => {
+            refreshes += 1;
+
+            return 'top top';
+          },
+          end: '+=200',
+        }),
+      );
+      ScrollTrigger.create(
+        sticky.createStickyTrigger({ trigger: 'section:last-child', end: '+=200' }),
+      );
+
+      window.__countRefreshes = () => {
+        refreshes = 0;
+        ScrollTrigger.refresh();
+
+        return refreshes;
+      };
+    </script>
+  </body>
+</html>

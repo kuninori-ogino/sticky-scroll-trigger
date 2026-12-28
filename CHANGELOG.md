@@ -40,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `createStickyPin` pins whose `end` comes before they engage (a sidebar taller than the article beside it, with `end: 'bottom bottom'`, say) now stay where they are in Firefox and Safari too, as with GSAP's `pin`. Until now, scrolling past one moved it down by its top margin for good: any margin in Firefox, one larger than the pin itself in Safari.
 - Sections after a `createOverlapScroll` layer killed while the page scrolls (`once: true` on the last card of a stack, say) now stay in view. Until now, the card before it, unless killed too, covered them until the scroll stopped. A `createStickyPin` pin killed in view beside that card went under it too.
 - Effects on a `createOverlapScroll` layer with the auto `end` now run through the whole rise when the element right after `trigger` is `display: none` (a `<script>`, say, or a section hidden at a breakpoint): the window ends where the next sibling shown arrives. Until now, the window came out empty, so a scrubbed effect jumped to its end as the rise began (see [`createOverlapScroll`](README.md#createoverlapscrolloptions)).
+- GSAP refreshes (load, resize) are quick again on a page with a `createStickyPin` pin: with 25 `createStickyTrigger` layers and a pin, one takes about 4ms in Chromium instead of 80ms. Until now, `refresh()` ran again for every layer and pin there instead of once per instance.
 
 ## [0.20.0] - 2026-12-05
 

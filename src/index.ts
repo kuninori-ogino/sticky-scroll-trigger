@@ -13,6 +13,7 @@ import {
   insertSpacers,
   isMovingDom,
   isHidden,
+  isPinRangeWrite,
   isShown,
   liftAboveStickyWrapper,
   logicalNextSibling,
@@ -825,7 +826,7 @@ export default class StickyScrollTrigger {
       // DOM has changed since: otherwise it would compute the same thing, at a cost that grows with
       // the depth on every call.
       const unchanged = inGsapRefresh && !userOnRefreshInit && !this.#dirty && (caughtUp
-        || (this.#dispatchObserver !== null && this.#dispatchObserver.takeRecords().length === 0));
+        || (this.#dispatchObserver?.takeRecords().every(isPinRangeWrite) ?? false));
 
       // GSAP's dispatch is `_listeners[type].map(f => f())` with no try/catch, so an error escaping
       // here would stop every later listener and every trigger's own refresh. The catch rethrows
