@@ -4889,6 +4889,21 @@ test('a resize refresh keeps GSAP\'s recorded scroll when the dwell above change
   expect((await state()).scrollY).toBeCloseTo(2500, 0);
 });
 
+// At 1150 the last layer's padding is in view, below s3.
+test('content added at the end of the shared container leaves what\'s in view in place', async ({ page }) => {
+  await openKillRefreshAnchor(page);
+  await page.evaluate(() => (window as never as KillRefreshAnchorWindow).__scrollTo(1150));
+
+  const top = await page.evaluate(async () => {
+    document.querySelector('.root')!.append(document.createElement('section'));
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+    return document.querySelector('.s3')!.getBoundingClientRect().top;
+  });
+
+  expect(top).toBe(250);
+});
+
 // selfKill.html's hooks.
 interface SelfKillWindow {
   __ready: boolean;

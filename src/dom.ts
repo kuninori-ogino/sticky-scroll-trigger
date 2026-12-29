@@ -663,6 +663,9 @@ export const wrapScene = (inner: HTMLElement, withSentinel: boolean) => {
   [container, wrapper, padding].forEach((node) => transparentNodes.add(node));
   padding.setAttribute('aria-hidden', 'true');
   padding.style.pointerEvents = 'none';
+  // Scroll anchoring skips the sticky wrapper and would hold on to this padding: content growing
+  // below the viewport pushes it down, and the page would scroll after it.
+  padding.style.overflowAnchor = 'none';
   inner.parentNode.insertBefore(container, inner);
   container.appendChild(wrapper);
   moveInto(wrapper, inner);

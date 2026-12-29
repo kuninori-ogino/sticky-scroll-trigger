@@ -275,13 +275,14 @@ describe('wrapScene', () => {
     expect(sceneSentinel(document.getElementById('inner')!)).toBeNull();
   });
 
-  it('excludes padding from assistive tech and hit testing', () => {
+  it('excludes padding from assistive tech, hit testing and scroll anchoring', () => {
     document.body.innerHTML = '<div><div id="inner"></div></div>';
 
     const { padding } = wrapScene(document.getElementById('inner')!, false);
 
     expect(padding.getAttribute('aria-hidden')).toBe('true');
     expect(padding.style.pointerEvents).toBe('none');
+    expect(padding.style.overflowAnchor).toBe('none');
   });
 
   it('turns transitions off on everything it adds', () => {
