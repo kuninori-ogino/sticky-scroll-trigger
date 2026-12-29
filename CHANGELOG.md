@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-29
+
 - Breaking: a `createResolvedTrigger` `end` of 0, resolved (`'top top'` on a trigger at the top of the page) or written (`end: 0`, or a function returning 0), now ends at scroll 0, clamped to `start`, as `'0'` does in GSAP and `end: 0` already does on the other methods. Until now GSAP read the 0 as no end and used its default, `'bottom top'` of `trigger`, even with an `endTrigger`.
 - Breaking: a `createStickyPin` `trigger` no longer inherits a `pointer-events: none` from an ancestor (a click-through overlay's, or one a modal library sets on `body` while a menu is open) or from a rule that steps from its parent (`.overlay > *`), so it now takes clicks it ignored before and ignores under GSAP's pin. Set it on `trigger` itself. It comes with the fix below that lets clicks through a pin's range (see [`createStickyPin`](README.md#createstickypinoptions)).
 - `createStickyPin` triggers in a flex or grid container, floated or `inline-block`, now keep an inline `padding` or `margin` written through `var()` (`style="padding: var(--gap)"`), as GSAP's `pin: true` does. Until now, the next `refresh()`, GSAP's own on page load included, replaced them with what the stylesheet gives (0 without a rule), and a kill or `destroy()` left them off. Likewise, an inline `flex`, `place-self` or grid placement written through `var()` at its initial value now wins over a rule in its place (`.row > * { flex: 1 }`) instead of being lost.
