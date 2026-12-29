@@ -32,7 +32,7 @@ This module is tested against 3.13.0 through 3.15.1, and the notes below on what
 ## Installation
 
 ```bash
-npm install gsap sticky-scroll-trigger
+npm install gsap@3 sticky-scroll-trigger
 ```
 
 `gsap` (with its `ScrollTrigger` plugin) is a peer dependency; register the plugin yourself (see [Usage](#usage) below).
