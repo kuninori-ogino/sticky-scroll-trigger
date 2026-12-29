@@ -209,7 +209,7 @@ const usesCssRamp = supportsScrollDrivenAnimations && supportsConstructedStyleSh
 
 // True inside load listeners too, where readyState already reads 'complete', and for good on a page
 // whose load event never comes. jsdom's own performance has no getEntriesByType.
-const isPageLoading = () => {
+export const isPageLoading = (): boolean => {
   const entries = performance.getEntriesByType?.('navigation') as
     PerformanceNavigationTiming[] | undefined;
 

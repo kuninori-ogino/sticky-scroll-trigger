@@ -3357,6 +3357,62 @@ test('layers created after load out of DOM order get their windows from the next
   expect(result.refreshes).toBe(1);
 });
 
+interface LayerCreateNearEndWindow {
+  __ready: boolean;
+  __changeAt: (y: number, change: string, atRest: boolean) => Promise<{
+    scrolling: boolean;
+    scrollY: number;
+    thirdTop: number;
+    callbacks: string[];
+  }>;
+}
+
+const changeNearEnd = async (
+  page: Page,
+  { query, y, change, atRest }: { query: string; y: number; change: string; atRest: boolean },
+) => {
+  await page.goto(`/fixtures/layerCreateNearEnd.html${query}`);
+  await page.waitForFunction(() => (window as never as LayerCreateNearEndWindow).__ready);
+
+  return page.evaluate(
+    (args) => (window as never as LayerCreateNearEndWindow).__changeAt(...args),
+    [y, change, atRest] as const,
+  );
+};
+
+// The rebuild takes the dwell off the page for a moment. Firefox and WebKit then cut the scroll or,
+// with content below the container, moved it to the end of the page. With that content in view,
+// every engine followed it down when a section was appended in the same task (4600) or the
+// container's first layer was created (2300).
+// setupAgain puts the layers back one by one: anchoring follows the missing one's dwell up the page
+// and down again, and undoing only the way up left the page a dwell further down each time.
+for (const { query, y, change, atRest } of [
+  { query: '', y: 3900, change: 'add', atRest: true },
+  { query: '', y: 3900, change: 'add', atRest: false },
+  { query: '', y: 3900, change: 'reorder', atRest: false },
+  { query: '?below', y: 3900, change: 'add', atRest: true },
+  { query: '?below', y: 3900, change: 'reorder', atRest: false },
+  { query: '?below', y: 4600, change: 'append', atRest: true },
+  { query: '?below&empty', y: 2300, change: 'addLast', atRest: true },
+  { query: '?below&empty', y: 2300, change: 'addLast', atRest: false },
+  { query: '?below', y: 2300, change: 'setupAgain', atRest: true },
+  { query: '?below', y: 4300, change: 'setupAgain', atRest: false },
+]) {
+  test(`a rebuild near the container's end leaves the scroll where it is (${change}${query} at ${y}, ${atRest ? 'at rest' : 'while scrolling'})`, async ({ page }) => {
+    const result = await changeNearEnd(page, { query, y, change, atRest });
+
+    expect(result).toMatchObject({ scrolling: !atRest, scrollY: y, callbacks: [] });
+  });
+}
+
+// The rebuild's dormancy table is for the scroll the browser cut, where the third layer is far off
+// and relative. Read in the same task, before the scroll event would correct it.
+test('a layer frozen on screen reads as pinned right after a rebuild that cut the scroll', async ({ page }) => {
+  const result = await changeNearEnd(page, { query: '?third', y: 3900, change: 'add', atRest: true });
+
+  expect(result).toMatchObject({ scrollY: 3900, thirdTop: 0 });
+});
+
 // scenario.html no longer manually binds refreshInit (see the earlier commit removing it), relying
 // solely on this module's own onRefreshInit auto-binding (createAutoRefreshHandler). That binding
 // has to run before GSAP recomputes each trigger's start/end during a resize-triggered refresh;
@@ -3674,6 +3730,14 @@ for (const [hash, top] of [['afterOne', 2400], ['afterTwo', 5200]] as const) {
     test.skip(browserName === 'firefox', 'Firefox scrolls again only after load, as under GSAP\'s pin.');
 
     expect(await openAtHash(page, hash, { setup: 'DOMContentLoaded', held: 'never' })).toBe(top);
+  });
+}
+
+// Creating the second layer rebuilds the nesting, and scrolling back after it stopped Chromium a
+// dwell or more short of the target.
+for (const [hash, top] of [['afterOne', 2700], ['afterTwo', 5800]] as const) {
+  test(`a page opened at #${hash} lands on it with a second layer created after a paint and a late load`, async ({ page }) => {
+    expect(await openAtHash(page, hash, { setup: 'paint', held: 'late' })).toBe(top);
   });
 }
 

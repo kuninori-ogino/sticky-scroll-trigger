@@ -618,20 +618,21 @@ describe('endTrigger validity', () => {
 describe('refresh()\'s rebuild decision', () => {
   // Rebuilding recreates the wrapper elements, so this can be detected by whether
   // root's parent node stays the same object.
-  const setupTwoScenes = () => {
+  const setupTwoScenes = (end: string | (() => string) = '+=100') => {
     document.body.innerHTML = `
       <div class="root">
         <section class="s1"></section>
         <section class="s2"></section>
+        <section class="s3"></section>
       </div>`;
 
     const controller = new StickyScrollTrigger(query('.root'));
+    const vars = controller.createStickyTrigger({ trigger: query('.s1'), end });
 
-    controller.createStickyTrigger({ trigger: query('.s1'), end: '+=100' });
     controller.createStickyTrigger({ trigger: query('.s2'), end: '+=100' });
     controller.refresh();
 
-    return { query, controller };
+    return { query, controller, vars };
   };
 
   it('does not rebuild when nothing has changed', () => {
@@ -653,6 +654,95 @@ describe('refresh()\'s rebuild decision', () => {
     controller.refresh();
 
     expect(query('.root').parentElement).not.toBe(wrapperBefore);
+  });
+
+  describe('the scroll after a rebuild', () => {
+    let y = 500;
+
+    beforeEach(() => {
+      y = 500;
+      vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => y);
+      vi.spyOn(window, 'scrollTo').mockImplementation((options) => {
+        y = (options as ScrollToOptions).top ?? y;
+      });
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    });
+
+    // While GSAP updates, refresh() measures in place, with no trip to 0 to come back from. The
+    // end function stands in for the browser moving the scroll during the rebuild. It starts at
+    // 500, below every section. Returns where refresh() leaves it.
+    const refreshInUpdate = (
+      change: 'add' | 'reorder' | 'reorder, shorter' | 'none',
+      movedTo: number,
+    ) => {
+      let moves = false;
+
+      const end = () => {
+        if (moves) y = movedTo;
+
+        return moves && change === 'reorder, shorter' ? '+=40' : '+=100';
+      };
+
+      const { Cls } = makeClass({});
+      const { controller, vars } = setupTwoScenes(end);
+
+      vars.onRefreshInit?.(Object.create(Cls.prototype) as ScrollTrigger);
+
+      if (change === 'add') controller.createStickyTrigger({ trigger: query('.s3'), end: '+=100' });
+      else if (change !== 'none') query('.root').prepend(query('.s2'));
+
+      Cls.isUpdating = true;
+      moves = true;
+      controller.refresh();
+
+      return y;
+    };
+
+    it.each([
+      ['goes back when adding a layer cut it', 'add', 200, 500],
+      ['goes back when a reorder cut it', 'reorder', 200, 500],
+      ['goes back when it moved down by more than the dwell added', 'add', 700, 500],
+      ['goes back when it moved up by more than the dwell taken away', 'reorder, shorter', 200, 500],
+      ['stays when it moved by the dwell added before it', 'add', 600, 600],
+      ['stays when it moved by part of the dwell added', 'add', 540, 540],
+      ['stays when it moved by the dwell taken away before it', 'reorder, shorter', 440, 440],
+      ['is left alone with nothing to rebuild', 'none', 200, 200],
+    ] as const)('%s', (_, change, movedTo, left) => {
+      expect(refreshInUpdate(change, movedTo)).toBe(left);
+    });
+
+    it('goes back when it followed the dwell of the first layer, still ahead', () => {
+      vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockReturnValue(1000);
+
+      const { Cls } = makeClass({});
+
+      document.body.innerHTML = '<div class="root"><section class="s1"></section></div>';
+
+      // GSAP calls onRefreshInit as it creates the trigger, with no refresh() before it.
+      new StickyScrollTrigger(query('.root')).createStickyTrigger({
+        trigger: query('.s1'),
+        end: () => {
+          y = 600;
+
+          return '+=100';
+        },
+      }).onRefreshInit?.(Object.create(Cls.prototype) as ScrollTrigger);
+
+      expect(y).toBe(500);
+    });
+
+    it('is left to the browser while the page loads', () => {
+      vi.stubGlobal('performance', {
+        now: () => 0,
+        getEntriesByType: () => [{ loadEventEnd: 0 }],
+      });
+
+      expect(refreshInUpdate('add', 200)).toBe(200);
+    });
   });
 });
 

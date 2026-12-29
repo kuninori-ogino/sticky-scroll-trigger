@@ -59,14 +59,23 @@
 
           ScrollTrigger.create(sticky.createStickyTrigger({ trigger, end }));
           sticky.refresh();
+
+          if (event === 'paint') {
+            const first = `${root} section`;
+
+            ScrollTrigger.create(sticky.createStickyTrigger({ trigger: first, end: '+=300' }));
+          }
         });
         window.__setUp = true;
       };
 
-      // ?setup=DOMContentLoaded or load runs setup on that event.
+      // ?setup=DOMContentLoaded or load runs setup on that event. ?setup=paint runs it after a
+      // paint, and adds a layer to each container's first section once the other one is built.
       const event = new URLSearchParams(location.search).get('setup');
 
-      if (event) {
+      if (event === 'paint') {
+        requestAnimationFrame(() => requestAnimationFrame(setup));
+      } else if (event) {
         (event === 'load' ? window : document).addEventListener(event, setup);
       } else {
         setup();

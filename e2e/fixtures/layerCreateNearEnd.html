@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>layerCreateNearEnd fixture</title>
+    <style>
+      body {
+        margin: 0;
+      }
+      section {
+        height: 480px;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- ?below: content after the container, taller than the viewport. ?third: a third Scene layer,
+         with the far-off ones switched to relative in every engine. ?empty: no layer yet. -->
+    <div class="root">
+      <section class="s0"></section>
+      <section class="s1"></section>
+      <section class="s2"></section>
+      <section class="s3"></section>
+      <section class="s4"></section>
+      <section class="s5"></section>
+    </div>
+    <div class="below"></div>
+
+    <script type="module">
+      import gsap from 'gsap';
+      import { ScrollTrigger } from 'gsap/ScrollTrigger';
+      import StickyScrollTrigger from '../../src/index.ts';
+
+      gsap.registerPlugin(ScrollTrigger);
+
+      const root = document.querySelector('.root');
+
+      const params = new URLSearchParams(location.search);
+
+      if (params.has('below')) document.querySelector('.below').style.height = '1500px';
+
+      const section = (name) => root.querySelector(`.${name}`);
+      const sticky = new StickyScrollTrigger(
+        root,
+        params.has('third') ? { nestedStickyOptimization: 'always' } : {},
+      );
+      const callbacks = [];
+      const watch = (name) => ({
+        onEnter: () => callbacks.push(`${name} enter`),
+        onLeave: () => callbacks.push(`${name} leave`),
+        onEnterBack: () => callbacks.push(`${name} enterBack`),
+        onLeaveBack: () => callbacks.push(`${name} leaveBack`),
+      });
+      const create = (name, dwell, callbacks) =>
+        ScrollTrigger.create(
+          sticky.createStickyTrigger({ trigger: section(name), end: `+=${dwell}`, ...callbacks }),
+        );
+
+      // Scrolls to 2160 at most without their dwell, to 3960 with it; 1500 further with ?below.
+      if (!params.has('empty')) {
+        create('s1', 900, watch('s1'));
+        create('s2', 900, watch('s2'));
+      }
+
+      if (params.has('third')) create('s3', 900);
+
+      sticky.refresh();
+      ScrollTrigger.refresh();
+
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      const changes = {
+        add: () => create('s4', 300),
+        addLast: () => create('s5', 300, watch('s5')),
+        append: () => {
+          root.append(Object.assign(document.createElement('section'), { className: 's6' }));
+          create('s6', 300);
+        },
+        // As a framework re-running its effect does.
+        setupAgain: () => {
+          ScrollTrigger.getAll().forEach((trigger) => trigger.kill());
+          create('s1', 900);
+          create('s2', 900);
+        },
+        reorder: () => {
+          root.insertBefore(section('s2'), section('s1'));
+          sticky.refresh();
+        },
+      };
+
+      // Makes the change at the given scroll, at rest or partway through a scroll.
+      window.__changeAt = async (y, change, atRest) => {
+        window.scrollTo(0, y);
+        await frame();
+        await frame();
+
+        while (atRest && ScrollTrigger.isScrolling()) await frame();
+
+        callbacks.length = 0;
+
+        const scrolling = ScrollTrigger.isScrolling();
+
+        changes[change]();
+
+        const thirdTop = section('s3').getBoundingClientRect().top;
+
+        await frame();
+        await frame();
+
+        return {
+          scrolling,
+          scrollY: window.scrollY,
+          thirdTop,
+          callbacks,
+        };
+      };
+
+      window.__ready = true;
+    </script>
+  </body>
+</html>

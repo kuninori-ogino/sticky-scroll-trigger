@@ -36,6 +36,7 @@ import {
 import type { FittedPins, InlinePosition, PinOffsets } from './dom';
 import {
   clearDormancy,
+  dormancyAfterScrollZero,
   dormancyAtScrollZero,
   isWebKit,
   rebuildDormancy,
@@ -85,7 +86,12 @@ import {
   noteStartEndFunctionCall,
   resolveOutsideEvaluation,
 } from './liveEvaluation';
-import { carriedBy, createScrollMarginSync, reachThroughCarries } from './scrollMargin';
+import {
+  carriedBy,
+  createScrollMarginSync,
+  isPageLoading,
+  reachThroughCarries,
+} from './scrollMargin';
 import type { CoverCarry } from './scrollMargin';
 import {
   enterScrollZero,
@@ -1876,9 +1882,21 @@ export default class StickyScrollTrigger {
 
     this.#keepContentPending = false;
 
+    let restoreScroll: (() => void) | null = null;
+
     this.#depth += 1;
 
     try {
+      // While the page loads, the browser takes it to its #hash or, on a reload, to where it was,
+      // and a scroll from script would stop that.
+      if (position === null && this.#needsRebuild() && !isPageLoading()) {
+        // Before the scroll is read: after a teardown in the same task, that read would lay out the
+        // page without its dwell, and Firefox moved the scroll then.
+        if (!this.#built) this.#build();
+
+        restoreScroll = this.#holdScroll();
+      }
+
       this.#refreshLayout();
 
       // The first pass read part of the layout before page code inside the run changed it.
@@ -1912,7 +1930,8 @@ export default class StickyScrollTrigger {
     // Reading the scroll forces a layout, so both reads wait until the table has demoted the far
     // layers: with every wrapper sticky, that layout is the cost dormancy avoids. A failed rebuild
     // leaves part of the layout unpadded, and the next refresh puts it back.
-    if (!failure && position !== null) this.#keepContent(position);
+    if (position === null) restoreScroll?.();
+    else if (!failure) this.#keepContent(position);
 
     // For the scroll the page ends up at, the one keepContent kept included.
     this.#scrollMarginSync?.applyRamps(
@@ -2050,10 +2069,38 @@ export default class StickyScrollTrigger {
     return target;
   }
 
+  // Returns the way back to the current scroll after a build. The page has no dwell for a moment,
+  // so Firefox and WebKit may cut the scroll or anchor it to content that comes into view, and any
+  // engine may anchor it to content below the container and follow the dwell of a layer still ahead
+  // into its freeze. A scroll that moved by the dwell added or taken away before the content at the
+  // viewport's top (within a pixel), or by part of what was added, stays: anchoring kept that
+  // content in place.
+  #holdScroll(): () => void {
+    const top = window.scrollY;
+    const natural = top - dwellConsumedAt(top, this.#engagedWindows());
+    const dwellBefore = () => dwellBeforeReach(natural, this.#engagedWindows());
+    const before = dwellBefore();
+
+    return () => {
+      const moved = window.scrollY - top;
+      const added = dwellBefore() - before;
+
+      if (Math.abs(moved - added) < 1 || (moved >= 0 && moved < added)) return;
+
+      scrollBackTo(top);
+      // The table is for the scroll just left, and the scroll event comes after this task.
+      dormancyAfterScrollZero(window.scrollY);
+    };
+  }
+
+  // Checks DOM-order changes as well as dirty (layer count changes),
+  // since a reorder with no additions/removals never sets dirty.
+  #needsRebuild(): boolean {
+    return !this.#built || isDomOrderStale(this.#layers) || (this.#dirty && !this.#onlyRemoved());
+  }
+
   #refreshLayout(): void {
-    // Checks DOM-order changes as well as dirty (layer count changes),
-    // since a reorder with no additions/removals never sets dirty.
-    if (!this.#built || isDomOrderStale(this.#layers) || (this.#dirty && !this.#onlyRemoved())) {
+    if (this.#needsRebuild()) {
       this.#unbuild();
       this.#build();
     } else if (this.#dirty) {
