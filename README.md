@@ -218,6 +218,8 @@ Nested Scene layers are accounted for automatically, so `pinnedContainer` isn't 
 
 You can specify `onKill`, `invalidateOnRefresh`, and `onRefreshInit`; the module also uses them internally. `invalidateOnRefresh` defaults to `true` (GSAP defaults to `false`) so function-valued tween props are re-measured on refresh, and an explicit value is respected. Freeze-window tracking is independent of the flag, so `invalidateOnRefresh: false` won't break it.
 
+With `invalidateOnRefresh: true`, a GSAP refresh (load, resize) while the scroll is inside the layer's window also runs `onEnter` and `onToggle` again and restarts a `toggleActions: 'restart …'` tween, unless it changes the layer's `progress` (a resize with `vh` sections, say). Pass `false` to avoid this, but then function-valued tween props aren't re-measured.
+
 Inside GSAP's own refresh, a layer's `onRefreshInit` runs `refresh()` again only when that layer has its own callback or the DOM has changed since the last run. A change another listener makes between the layers through a variable or a stylesheet's rules alone shows in the next refresh.
 
 | option       | default        | description                                                                                                                                                                                                                                               |
@@ -229,7 +231,7 @@ Inside GSAP's own refresh, a layer's `onRefreshInit` runs `refresh()` again only
 
 ### `createOverlapScroll(options)`
 
-Registers an overlap-scroll effect (`trigger` gets pinned while its siblings from `cover` onward scroll normally and rise up to cover it) and returns `ScrollTrigger.Vars`. No tween or dwell spacer is created. Since the return value only describes the freeze window, the effect works even without passing it to `ScrollTrigger.create()`, unless you need `markers` or callbacks.
+Registers an overlap-scroll effect (`trigger` gets pinned while its siblings from `cover` onward scroll normally and rise up to cover it) and returns `ScrollTrigger.Vars`. No tween or dwell spacer is created. Since the return value only describes the freeze window, the effect works even without passing it to `ScrollTrigger.create()`, unless you need `markers` or callbacks. `invalidateOnRefresh` defaults to `true` here too, so `onEnter` and `onToggle` can run again at a GSAP refresh (see [`createStickyTrigger`](#createstickytriggeroptions)).
 
 | option       | default                  | description                                                                                                                                                                                                 |
 | ------------ | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
